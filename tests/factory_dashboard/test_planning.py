@@ -1628,6 +1628,7 @@ def test_a_ripe_row_whose_reply_is_being_written_says_writing_now(planning, db_p
     html = _page(client)
     assert "Working now" in _tile(html, "factory-now")
     assert "No other reply in line" not in html  # F440 D4
+    assert 'class="tile-reply"' not in html  # nor an empty line in its place
     assert "planning may go past" not in html
     groups = _groups(html)
     m4 = re.search(r'<a href="/planning/m4[^"]*" class="([^"]*)">(.*?)</a>', groups["ripe"], re.S)

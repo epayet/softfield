@@ -1561,7 +1561,7 @@ body:has(.map-page) .to-top { display: none; }
 .field-foot .legend { margin: 0; }
 .field-foot .legend > summary { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 7px 14px; background: var(--plate); cursor: pointer; font: 600 14px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
 .field-foot .legend > summary::after { content: ""; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
-.field-foot .legend > div { padding: 10px 14px; }
+.field-foot .legend > div { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 10px 14px; }
 .field-foot a { font: 600 12px var(--display); letter-spacing: .08em; text-transform: uppercase; }
 .swatch.bug { background: repeating-linear-gradient(-45deg, var(--fail) 0 3px, var(--plate) 3px 6px); }
 /* A card's page (f5-17, after f5-board-mockup/Card.dc.html). The header's left edge is
@@ -2748,7 +2748,7 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .job-page .job-checks { margin-bottom: 14px; }
 .job-page .stations { list-style: none; display: flex; flex-wrap: wrap; gap: 14px 0; margin: 0; padding: 0; }
 .job-page .stations li { flex: 1 1 96px; min-width: 96px; padding-right: 10px; font: 12px var(--mono);
-  position: relative; }
+  position: relative; overflow-wrap: anywhere; }
 .job-page .stations li::before { content: ""; display: block; height: 14px;
   margin: 0 -10px 6px 0;
   background: linear-gradient(var(--rule), var(--rule)) 0 50% / 100% 2px no-repeat,
@@ -2762,8 +2762,6 @@ pre .part.app { color: var(--muted); margin-top: 8px; }
 .job-page .job-note p { margin: 0; }
 .job-page .job-session .kv { margin: 0; }
 @media (max-width: 390px) {
-  .job-page .stations { flex-wrap: wrap; }
-  .job-page .stations li { flex: 1 1 80px; min-width: 80px; }
   .belt li { font-size: 12.5px; }
   .belt li .n { font-size: 11px; }
   .belt li .row-header { flex-wrap: wrap; gap: 4px 8px; }

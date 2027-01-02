@@ -44,10 +44,10 @@
   {% endif %}
   <span class="card-meta">{% if c.place %}<b>#{{ c.place }}</b> {% endif %}<span>{{ c.key }}</span> <span>{% if c.bug %}bug{% endif %}</span>{% if c.built %} <span class="card-built">planted to build</span>{% endif %}{% if c.started %} <span class="card-growing">{{ icon("growing", 14) }}growing</span>{% endif %}</span>
   <span class="card-title">{{ c.title or c.key }}</span>
-   {% if c.total and c.stage != "harvested" %}
-   <span class="meter"><span style="width: {{ (100 * c.done / c.total) | round | int }}%"></span></span>
-   <span class="card-count">{{ c.done }} of {{ c.total }} ticket{{ "" if c.total == 1 else "s" }}{% if c.set_aside %} · {{ c.set_aside }} set aside, won't run{% endif %}</span>
-   {% endif %}
+  {% if c.total and c.stage != "harvested" %}
+  <span class="meter"><span style="width: {{ (100 * c.done / c.total) | round | int }}%"></span></span>
+  <span class="card-count">{{ c.done }} of {{ c.total }} ticket{{ "" if c.total == 1 else "s" }}{% if c.set_aside %} · {{ c.set_aside }} set aside, won't run{% endif %}</span>
+  {% endif %}
   {% if c.code and c.stage == "harvested" %}<span class="card-code"><b>Code</b> <span>{{ c.code }}</span></span>{% endif %}
   {% if c.note %}<span class="{{ 'card-action' if c.bug and c.stage == 'seed' else 'card-note' }}">{{ c.note }}</span>{% endif %}
   {% if c.lane_asked == "first" %}<span class="card-reserve on-its-way"><i></i>goes first · fast lane · on its way · at the runner's next pick</span>{% elif c.lane_asked == "on" %}<span class="card-reserve on-its-way"><i></i>fast lane · on its way · at the runner's next pick</span>{% elif c.lane_asked == "off" %}<span class="card-reserve on-its-way leaving"><i></i>leaving the fast lane · on its way</span>{% elif c.reserve %}<span class="card-reserve"><i></i>fast lane</span>{% endif %}
@@ -157,15 +157,14 @@
   {# the whole open order, which a send carries with its moves (F15 D10) #}
   <script type="application/json" id="board-line">{{ found.line | tojson }}</script>
   <div class="field-foot">
-    <details class="legend"><summary>How the board works</summary>
+    <details class="legend"><summary>How the board works</summary><div>
       <span>Drag a card by its grip, or use ⋯, to change the order inside a stage. Nothing is sent until you press Send new order.</span>
-      <span>Then what each edge and stripe means.</span>
       <span><i class="swatch bug"></i>bug (striped edge, and says "bug")</span>
       <span><i class="swatch started"></i>growing (orange edge: a ticket has started)</span>
       <span><i class="swatch built"></i>planted to build (striped top: its plan was approved without you)</span>
       <span><i class="swatch at-work-lead"></i>working now: the lead</span>
       <span><i class="swatch at-work-developer"></i>working now: a developer</span>
-    </details>
+    </div></details>
     <a href="/floor{{ q }}">Planted cards feed the factory floor ›</a>
     {# the list has no tab (f5-17): it keeps each card's place and the trend charts #}
     <a href="/milestones{{ q }}">All milestones and their trends ›</a>

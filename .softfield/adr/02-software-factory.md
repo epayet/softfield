@@ -1674,6 +1674,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** two tests passed with the code broken on purpose: the press and the pick had the same time, and the card `m1` has the same full and short key, which no planted card has.
 - **Decisions affected:** none.
 
+### F440 (2027-01-02): every page says a thing once, and the table pages get the page plate ([review](../reviews/f440-let-s-find-opportunities-to-reduce.md))
+
+- **Q1:** 41 tickets, 23 of them fixes of a checkpoint's finding, 18 of those for the developer. Local Qwen passed 22 of 31 developer tickets at the first attempt and 3 at the second; Sonnet finished the other 6, and passed every lead ticket but one the first time. Review round 1: one blocking point (nearly every card link on a project's page answered 404) and eight should-fix, all fixed by the review; the sample data and the before pictures are left as suggestions. Score 6.
+- **Q5:** see the review's numbers.
+- **Anything else:** the project page took four tickets and three checkpoints, and still had a dead link, the oldest cards on top and no running run. Its tests used cards named `f1` with a start time; 486 of the 494 real cards have a long key and 491 no start. Same cause as F481, the same day.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

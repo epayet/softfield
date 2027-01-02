@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Job {{ job.id }} · {{ project }}{% endblock %}
 {% block crumbs %}
-  {% if milestone_key %}<a href="/milestones/{{ milestone_key }}{{ q }}">{{ milestone_key | upper }}</a>{% endif %}
+  {% if milestone_key %}<a href="/milestones/{{ milestone_key }}{{ q }}">{{ card_name }}</a>{% endif %}
   {% if ticket %}<a href="/tickets/{{ ticket }}{{ q }}">{{ ticket }}</a>{% endif %}
   <span>Job {{ job.id }}</span>
 {% endblock %}

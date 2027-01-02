@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}{{ ticket.ticket }} · {{ project }}{% endblock %}
 {% block crumbs %}
-  {% if card_name %}<a href="/milestones/{{ ticket.milestone | urlencode }}{{ q }}">{{ card_name }}</a>{% elif ticket.milestone %}<a href="/tickets?milestone={{ ticket.milestone }}{{ q }}">{{ ticket.milestone | upper }}</a>{% endif %}
+  {% if card_name %}<a href="/milestones/{{ ticket.milestone | urlencode }}{{ q }}">{{ card_name }}</a>{% elif ticket.milestone %}<a href="/tickets{{ q }}&amp;milestone={{ ticket.milestone }}">{{ ticket.milestone | upper }}</a>{% endif %}
   <span>{{ ticket.ticket }}</span>
 {% endblock %}
 {% block content %}

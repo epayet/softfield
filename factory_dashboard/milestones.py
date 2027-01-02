@@ -21,9 +21,9 @@ from factory_dashboard import queries
 from factory_dashboard.bar import render
 from factory_dashboard.board import built_cards
 from factory_dashboard.field import _natural
+from factory_dashboard.queries import short_name
 from factory_dashboard.web import Db, Now, Project
 from runner import metrics
-from runner.tasks import TaskError, short_key
 
 router = APIRouter()
 
@@ -47,14 +47,6 @@ class MilestoneRow:
     net_savings: float
     built: bool = False
     code_lines: int | None = None  # net; None with nothing counted (F296 D4)
-
-
-def _short(key: str) -> str:
-    """A milestone's short key, the queue's name for it; a key no card has, itself."""
-    try:
-        return short_key(key)
-    except TaskError:
-        return key
 
 
 def milestone_rows(
@@ -113,7 +105,7 @@ def milestone_rows(
         with_data.append(
             MilestoneRow(
                 key=r.key,
-                short=_short(r.key).upper(),
+                short=short_name(r.key).upper(),
                 title=m["title"],
                 status=m["status"],
                 started=m["started"],
@@ -125,7 +117,7 @@ def milestone_rows(
                 review_rounds=r.review_rounds,
                 claude_dollars=r.claude.dollars,
                 net_savings=s.net,
-                built=_short(r.key) in built,
+                built=short_name(r.key) in built,
                 code_lines=net_code.get(r.key),
             )
         )
@@ -154,7 +146,7 @@ def milestone_rows(
         no_data_rows.append(
             MilestoneRow(
                 key=key,
-                short=_short(key).upper(),
+                short=short_name(key).upper(),
                 title=m["title"],
                 status=m["status"],
                 started=m["started"],
@@ -166,7 +158,7 @@ def milestone_rows(
                 review_rounds=0,
                 claude_dollars=0.0,
                 net_savings=0.0,
-                built=_short(key) in built,
+                built=short_name(key) in built,
                 code_lines=net_code.get(key),
             )
         )
@@ -180,7 +172,7 @@ def milestone_rows(
         return (0, -ts, r.key)
 
     def _ns_key(r: MilestoneRow) -> tuple[int, int, list[tuple[int, str]], str]:
-        return (1, queries.place(places, _short(r.key)), _natural(r.key), r.key)
+        return (1, queries.place(places, short_name(r.key)), _natural(r.key), r.key)
 
     def _done_key(r: MilestoneRow) -> tuple[int, float, str]:
         ended = r.ended
@@ -199,7 +191,7 @@ def milestone_rows(
 
 def _rate_chart(points: list[queries.Trend]) -> dict[str, Any]:
     return {
-        "labels": [_short(p.results.key).upper() for p in points],
+        "labels": [short_name(p.results.key).upper() for p in points],
         "rate": [
             round(p.results.pass_rate * 100) if p.results.pass_rate is not None else None
             for p in points
@@ -209,21 +201,21 @@ def _rate_chart(points: list[queries.Trend]) -> dict[str, Any]:
 
 def _esc_chart(points: list[queries.Trend]) -> dict[str, Any]:
     return {
-        "labels": [_short(p.results.key).upper() for p in points],
+        "labels": [short_name(p.results.key).upper() for p in points],
         "count": [p.results.escalations for p in points],
     }
 
 
 def _dollars_chart(points: list[queries.Trend]) -> dict[str, Any]:
     return {
-        "labels": [_short(p.results.key).upper() for p in points],
+        "labels": [short_name(p.results.key).upper() for p in points],
         "dollars": [round(p.results.claude.dollars / p.results.merged, 2) for p in points],
     }
 
 
 def _savings_chart(points: list[queries.Trend]) -> dict[str, Any]:
     return {
-        "labels": [_short(p.results.key).upper() for p in points],
+        "labels": [short_name(p.results.key).upper() for p in points],
         "savings": [round(p.savings.net, 2) for p in points],
     }
 

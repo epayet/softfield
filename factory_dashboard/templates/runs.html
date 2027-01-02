@@ -1,5 +1,6 @@
 {% extends "base.html" %}
 {% from "_partials/page_plate.html" import page_plate %}
+{% from "_partials/run_state.html" import run_state %}
 {% block title %}Runs · {{ project }}{% endblock %}
 {% block content %}
 <div class="page">
@@ -16,7 +17,7 @@
         <td class="time"><a href="/runs/{{ run.run_dir }}?project={{ run.project | urlencode }}">{{ (run.started | when) or run.run_dir }}</a></td>
         {% if many_projects %}<td class="proj">{% with name=run.project %}{% include "_partials/project_plate.html" %}{% endwith %}</td>{% endif %}
         <td>{{ run.command or "–" }}</td>
-        <td>{% if run.verdict %}{{ run.verdict }}{% elif run.status == "running" %}<span class="pill running">running</span>{% elif run.status == "stopped" %}<span class="pill critical">stopped</span>{% else %}–{% endif %}</td>
+        <td>{{ run_state(run) }}</td>
         <td class="num">{{ run.job_count }}</td>
         <td class="num">{{ "%.1f" | format(run.minutes) if run.minutes is not none else "–" }}</td>
       </tr>

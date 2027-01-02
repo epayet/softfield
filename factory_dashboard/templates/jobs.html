@@ -38,8 +38,8 @@
       {% endfor %}
     </tbody>
   </table></div>
-  {% if more %}
-  <p class="sub">Showing 200 of {{ total }}: {{ more }} more</p>
+  {% if total > jobs | length %}
+  <p class="sub">the {{ jobs | length }} latest of {{ "{:,}".format(total) }}</p>
   {% endif %}
   {% elif not left_out %}
   {% with words="No jobs match" %}{% include "_partials/empty.html" %}{% endwith %}

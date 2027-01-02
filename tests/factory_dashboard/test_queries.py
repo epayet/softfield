@@ -518,7 +518,7 @@ def _assert_time_fields(client, run_dir: str, job: int, start: str, end: str) ->
     assert re.findall(r"<span>([^<]*)</span>", meta.group(1)) == [start, f"→ {end}"]
 
     project_html = client.get(f"/projects/{PROJECT}").text
-    assert re.findall(rf'<td><a href="/runs/{run_dir}{link}', project_html) == [end]
+    assert re.findall(listed["/runs"], project_html) == [start]
 
 
 def test_the_runs_and_jobs_pages_print_local_times(paris, serve, db_path):

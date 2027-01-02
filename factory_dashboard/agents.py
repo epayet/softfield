@@ -150,12 +150,13 @@ def efficiency(
 
 
 def agents_at_work(conn: sqlite3.Connection, project: str, since: datetime) -> set[str]:
-    """Agents with at least one job since ``since``."""
+    """Agents with at least one job since ``since``, a bench replay not counted: trying an agent
+    out on a finished ticket is no work of its own."""
     rows = conn.execute(
         "SELECT DISTINCT j.agent FROM jobs j"
         " JOIN runs r ON r.id = j.run_id"
         " JOIN projects p ON p.id = r.project_id"
-        " WHERE p.name = ? AND julianday(j.started) >= julianday(?)",
+        " WHERE p.name = ? AND julianday(j.started) >= julianday(?) AND j.role != 'bench'",
         [project, since.isoformat()],
     ).fetchall()
     return {r["agent"] for r in rows}

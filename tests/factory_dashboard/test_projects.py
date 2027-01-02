@@ -46,63 +46,48 @@ def section(html: str, name: str) -> str:
     return " ".join(re.sub(r"<[^>]+>", " ", match.group(1)).split())
 
 
+CARDS = (
+    ("f2-the-factory-reviews-itself", "The factory reviews itself", "review"),
+    ("f3-the-factory-ships-itself", "The factory ships itself", None),
+)
+
+
+def add_run(conn: sqlite3.Connection, project: int, run_dir: str, ago: timedelta, **facts) -> None:
+    """A run started ``ago`` with one job in it."""
+    run = metrics.upsert_run(conn, project, run_dir, command="run", started=_at(ago), **facts)
+    metrics.start_job(
+        conn,
+        run,
+        ticket_id=None,
+        milestone_id=None,
+        role="developer",
+        agent="local-qwen3.6-35b-a3b",
+        attempt=1,
+        started=_at(ago),
+    )
+
+
 def write_project(conn: sqlite3.Connection) -> None:
-    """On top of ``write_fixture``: a project with description and repo, milestones, and runs."""
-    metrics.upsert_project(
+    """On top of ``write_fixture``: a project with description and repo, and, as the runner
+    writes them, two cards with long keys and no ``started``, and a run of each kind."""
+    project = metrics.upsert_project(
         conn,
         PROJECT,
         repo="https://github.com/example/coucou",
         description="A factory dashboard that measures itself.",
     )
     metrics.upsert_milestone(
-        conn,
-        metrics.upsert_project(conn, PROJECT),
-        "f1",
-        title="The factory measures itself",
-        status="done",
-        started=_at(timedelta(days=2)),
-    )
-    metrics.upsert_milestone(
-        conn,
-        metrics.upsert_project(conn, PROJECT),
-        "f2",
-        title="The factory reviews itself",
-        status="in progress",
-        started=_at(timedelta(days=1)),
-    )
-    # In-progress milestone newer than the done one (for ordering tests).
-    metrics.upsert_milestone(
-        conn,
-        metrics.upsert_project(conn, PROJECT),
-        "f3",
-        title="The factory ships itself",
-        status="in progress",
-        started=_at(timedelta(hours=12)),
-    )
-    # Seven more milestones to reach ten (the display limit).
-    for i in range(7):
-        metrics.upsert_milestone(
-            conn,
-            metrics.upsert_project(conn, PROJECT),
-            f"b{i + 4}",
-            title=f"Milestone B{i + 4}",
-            status="idea",
-            started=_at(timedelta(days=3 + i)),
-        )
+        conn, project, "f1", status="done", started=_at(timedelta(hours=1))
+    )  # one of the few with a start
+    for key, title, status in CARDS:
+        metrics.upsert_milestone(conn, project, key, title=title, status=status)
+    hour = timedelta(hours=1)
+    add_run(conn, project, "20261002-070000", 5 * hour, ended=_at(4 * hour), verdict="2 merged")
+    add_run(conn, project, "20261002-090000", 3 * hour, heartbeat=_at(2 * hour))  # it died
+    add_run(conn, project, "20261002-110000", hour, heartbeat=_at(timedelta(0)))
     metrics.upsert_run(
-        conn,
-        metrics.upsert_project(conn, PROJECT),
-        "20261001-100000",
-        command="milestone f1",
-        ended=_at(timedelta(hours=1)),
-    )
-    metrics.upsert_run(
-        conn,
-        metrics.upsert_project(conn, PROJECT),
-        "20260930-100000",
-        command="milestone f1",
-        ended=_at(timedelta(days=1)),
-    )
+        conn, project, "20261002-100000", command="run", started=_at(2 * hour), ended=_at(hour)
+    )  # nothing to do
 
 
 @pytest.fixture
@@ -134,33 +119,51 @@ def test_project_shows_description_and_repo(project_client):
     assert "https://github.com/example/coucou" in about
 
 
+def body_rows(html: str, name: str) -> list[list[str]]:
+    """Each row of the ``name`` section's table: its cells' text."""
+    found = re.search(rf'<section id="{name}".*?</section>', html, re.S)
+    assert found, f"no section {name}"
+    return [
+        [
+            " ".join(re.sub(r"<[^>]+>", " ", cell).split())
+            for cell in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)
+        ]
+        for row in re.findall(r"<tr>(.*?)</tr>", found[0], re.S)
+    ]
+
+
 def test_project_shows_milestones_newest_first_with_status(project_client):
+    """The last planted first, whichever has a ``started``, each by its short key."""
     html = project_client.get("/projects/coucou").text
-    milestones = section(html, "milestones")
-    # Newest first by ``started``: F3 (12 h ago) before F2 (1 d ago) before
-    # F1 (2 d ago). Each row has key, title and status.
-    f3_pos = milestones.index("F3")
-    f2_pos = milestones.index("F2")
-    f1_pos = milestones.index("F1")
-    assert f3_pos < f2_pos < f1_pos, "milestones not newest first"
-    assert "F3" in milestones
-    assert "The factory ships itself" in milestones
-    assert "in progress" in milestones
-    assert "F1" in milestones
-    assert "The factory measures itself" in milestones
-    assert "done" in milestones
-    assert 'href="/milestones/f1?project=' in html
-    assert 'href="/milestones/f2?project=' in html
+    assert body_rows(html, "milestones") == [
+        ["F3", "The factory ships itself", "–"],
+        ["F2", "The factory reviews itself", "review"],
+        ["F1", "The factory measures itself", "done"],
+        ["M4", "The web app", "–"],
+    ]
+    assert "latest" not in section(html, "milestones")  # they are all there
+
+
+def test_every_link_of_the_projects_lists_opens_its_page(project_client):
+    """F440 review: a short key in a card's link answered 404."""
+    html = project_client.get("/projects/coucou").text
+    links = re.findall(r'href="(/(?:milestones|runs)/[^"]+)"', html)
+    assert f"/milestones/{CARDS[0][0]}?project=coucou" in links
+    assert len(links) == 4 + 5
+    for link in links:
+        assert project_client.get(link).status_code == 200, link
 
 
 def test_project_shows_runs(project_client):
+    """The last started first, the running one on top; a run with no job isn't there."""
     html = project_client.get("/projects/coucou").text
-    runs = section(html, "runs")
-    # Both runs have an "ended" label in the runs section.
-    assert runs.count("ended") == 2
-    # The href attributes carry the run directory and the project parameter.
-    assert 'href="/runs/20261001-100000?project=' in html
-    assert 'href="/runs/20260930-100000?project=' in html
+    rows = body_rows(html, "runs")
+    assert [how for _, how in rows] == ["running", "stopped", "2 merged", "stopped", "stopped"]
+    assert [bool(re.fullmatch(r"2 Oct \d\d:00", when)) for when, _ in rows[:3]] == [True] * 3
+    links = re.findall(r'href="/runs/([\d-]+)\?project=coucou"', html)
+    assert links[:3] == ["20261002-110000", "20261002-090000", "20261002-070000"]
+    assert "20261002-100000" not in links
+    assert '<a href="/runs?project=coucou">All runs ›</a>' in html
 
 
 def test_project_page_title_and_breadcrumb_and_topbar(project_client):
@@ -216,13 +219,8 @@ def test_project_with_more_than_10_runs_shows_only_10(db_path):
         project_id = metrics.upsert_project(conn, "coucou")
         metrics.upsert_milestone(conn, project_id, "f1")
         for i in range(15):
-            metrics.upsert_run(
-                conn,
-                project_id,
-                f"202609{i + 1:02d}-100000",
-                command="milestone f1",
-                ended=_at(timedelta(days=15 - i)),
-            )
+            ago = timedelta(days=15 - i)
+            add_run(conn, project_id, f"202609{i + 1:02d}-100000", ago, ended=_at(ago))
         conn.commit()
     finally:
         conn.close()
@@ -263,40 +261,22 @@ def test_about_shows_description_and_folder_without_name(project_client):
     assert "Name" not in about
 
 
-def test_milestones_shows_ten_latest_with_short_key_title_status(project_client):
-    """Milestones shows the ten latest with short key, title and status, newest first."""
+def test_every_panel_of_the_project_page_has_a_heading_plate(project_client):
+    """The panels' names are ``h2``, which ``.panel > h2`` draws as a plate, like other pages."""
     html = project_client.get("/projects/coucou").text
-    milestones = section(html, "milestones")
-    # Exactly 10 rows (fixture has 10 milestones).
-    milestone_keys = re.findall(r'<td class="id"><a[^>]*>([^<]+)</a></td>', html)
-    assert len(milestone_keys) == 10, f"expected 10 milestone rows, got {len(milestone_keys)}"
-    # Every row's key, title and status.
-    expected = [
-        ("F3", "The factory ships itself", "in progress"),
-        ("F2", "The factory reviews itself", "in progress"),
-        ("F1", "The factory measures itself", "done"),
-        ("B4", "Milestone B4", "idea"),
-        ("B5", "Milestone B5", "idea"),
-        ("B6", "Milestone B6", "idea"),
-        ("B7", "Milestone B7", "idea"),
-        ("B8", "Milestone B8", "idea"),
-        ("B9", "Milestone B9", "idea"),
-        ("B10", "Milestone B10", "idea"),
-    ]
-    for key, title, status in expected:
-        assert key in milestones, f"missing key {key}"
-        assert title in milestones, f"missing title {title}"
-        assert status in milestones, f"missing status {status}"
-    # Newest first by ``started``: F3 (12 h ago) before F2 (1 d ago) before
-    # F1 (2 d ago).
-    f3_pos = milestones.index("F3")
-    f2_pos = milestones.index("F2")
-    f1_pos = milestones.index("F1")
-    assert f3_pos < f2_pos < f1_pos, "milestones not newest first"
-    # Links present for each milestone.
-    assert 'href="/milestones/f1?project=' in html
-    assert 'href="/milestones/f2?project=' in html
-    assert 'href="/milestones/f3?project=' in html
+    for name, heading in (("about", "About"), ("milestones", "Milestones"), ("runs", "Runs")):
+        assert re.search(rf'<section id="{name}" class="panel">\s*<h2>{heading}\b', html), name
+
+
+def test_the_project_page_fits_a_phone_under_a_low_plate(page, project_client):
+    """F440 D1: the plate is at most 72 px high at 390 px, and nothing scrolls sideways."""
+    page.set_viewport_size(PHONE)
+    open_page(page, project_client, "/projects/coucou")
+    page.evaluate("() => document.fonts.ready")
+    assert page.locator(".page-plate").bounding_box()["height"] <= 72
+    heading = page.locator("#runs > h2")
+    assert heading.bounding_box()["width"] >= page.locator("#runs").bounding_box()["width"] - 2
+    assert page.evaluate("document.documentElement.scrollWidth") <= PHONE["width"]
 
 
 def test_milestones_no_all_link_when_exactly_ten(db_path):
@@ -365,7 +345,6 @@ def test_milestones_shows_all_link_when_more_than_ten(db_path):
                 f"b{i + 2}",
                 title=f"Milestone {i}",
                 status="idea",
-                started=_at(timedelta(days=i + 1)),
             )
         conn.commit()
     finally:
@@ -382,108 +361,37 @@ def test_milestones_shows_all_link_when_more_than_ten(db_path):
     # Exactly 10 rows rendered (oldest milestones omitted).
     milestone_keys = re.findall(r'<td class="id"><a[^>]*>([^<]+)</a></td>', html)
     assert len(milestone_keys) == 10, f"expected 10 milestone rows, got {len(milestone_keys)}"
-    # The 10 newest must appear: f1 (newest, no started) plus b2 through b10.
-    assert "F1" in milestones
-    for i in range(2, 11):
-        assert f"B{i}" in milestones, f"missing B{i}"
-    # The two oldest must not appear.
-    assert "B11" not in milestones
-    assert "B12" not in milestones
-    assert "B13" not in milestones
+    # The 10 last planted, the last first; F1, B2 and B3 are left out.
+    assert milestone_keys == [f"B{i}" for i in range(13, 3, -1)]
+    assert "the 10 latest" in milestones
 
 
 def test_milestone_summaries_falls_back_to_original_key_for_unidentifiable_milestone(db_path):
-    """f440-23: milestone_summaries returns the original key when short_key cannot identify it."""
+    """f440-23: a key that is no card's shows as it is."""
     from factory_dashboard.projects_page import milestone_summaries
-    from runner import metrics
-    from runner.tasks import TaskError, short_key
 
-    path = db_path
-    conn = metrics.open_db(path)
+    conn = metrics.open_db(db_path)
     try:
-        project_id = metrics.upsert_project(conn, "coucou")
-        metrics.upsert_milestone(
-            conn, project_id, "f1", title="F1", status="done", started=_at(timedelta(days=1))
-        )
-        conn.commit()
+        metrics.upsert_milestone(conn, metrics.upsert_project(conn, "coucou"), "loose", title="L")
+        [first, *_], _ = milestone_summaries(conn, "coucou")
     finally:
         conn.close()
+    assert (first.key, first.short, first.title) == ("loose", "LOOSE", "L")
 
-    conn = metrics.open_db(path)
+
+def test_the_running_run_is_first_among_more_than_ten(project_client, db_path):
+    """F440 review: ordered by their end, a run with none was last, so the ten left it out."""
+    conn = metrics.open_db(db_path)
     try:
-
-        def _raise_task_error(key):
-            if key == "f1":
-                raise TaskError(f"not a milestone key: {key!r}")
-            return short_key(key)
-
-        conn.close()
-        conn = metrics.open_db(path)
-        with pytest.MonkeyPatch.context() as mp:
-            mp.setattr("factory_dashboard.projects_page.short_key", _raise_task_error)
-            summaries, _ = milestone_summaries(conn, "coucou")
-        found = {s.key: s for s in summaries}
-        assert "f1" in found
-        assert found["f1"].key == "f1"
-        assert found["f1"].title == "F1"
-        assert found["f1"].status == "done"
+        project = metrics.upsert_project(conn, PROJECT)
+        for n in range(1, 13):
+            ago = timedelta(days=n)
+            add_run(conn, project, f"old-{n}", ago, ended=_at(ago), verdict="0 merged")
     finally:
         conn.close()
-
-
-def test_runs_shows_short_time_or_running(project_client):
-    """Each run shows a short time or 'running', and links to the run with the project."""
-    html = project_client.get("/projects/coucou").text
-    runs = section(html, "runs")
-    # All 3 runs link to the run with the project.
-    run_links = re.findall(r'href="/runs/\d{8}-\d{6}\?project=', html)
-    assert len(run_links) == 3, f"expected 3 run links, got {len(run_links)}"
-    # Both runs show "ended" with a short time format (e.g. "2 Oct 11:00").
-    assert runs.count("ended") == 2
-    # Each row has a short time (day followed by month abbreviation).
-    short_times = re.findall(r"(\d{1,2})\s+[A-Z][a-z]{2}\s+\d{2}:\d{2}", runs)
-    assert len(short_times) == 2, f"expected 2 short times, got {short_times}"
-    # The href attributes carry the run directory and the project parameter.
-    assert 'href="/runs/20261001-100000?project=' in html
-    assert 'href="/runs/20260930-100000?project=' in html
-
-
-def test_runs_shows_running_when_no_end_time(db_path):
-    """A run without an end time shows 'running' instead of a time link."""
-    from datetime import UTC, datetime
-
-    from fastapi.testclient import TestClient
-
-    from factory_dashboard.app import create_app
-    from factory_dashboard.web import get_now
-    from runner import metrics
-
-    path = db_path
-    conn = metrics.open_db(path)
-    try:
-        project_id = metrics.upsert_project(conn, "noruns")
-        metrics.upsert_milestone(conn, project_id, "f1")
-        metrics.upsert_run(
-            conn,
-            project_id,
-            "20261001-120000",
-            command="milestone f1",
-        )
-        conn.commit()
-    finally:
-        conn.close()
-
-    app = create_app(path, "noruns")
-    app.dependency_overrides[get_now] = lambda: datetime(2026, 10, 2, 12, 0, tzinfo=UTC)
-    client = TestClient(app, base_url="http://127.0.0.1:8765")
-    html = client.get("/projects/noruns").text
-    runs = section(html, "runs")
-    # One row, with a link reading "running" and no "ended".
-    run_links = re.findall(r'href="/runs/\d{8}-\d{6}\?project=', html)
-    assert len(run_links) == 1, f"expected 1 run link, got {len(run_links)}"
-    assert 'href="/runs/20261001-120000?project=' in html
-    assert ">running<" in html
-    assert "ended" not in runs
+    rows = body_rows(project_client.get("/projects/coucou").text, "runs")
+    assert len(rows) == 10
+    assert rows[0][1] == "running"
 
 
 def test_project_with_no_runs_says_so(db_path):

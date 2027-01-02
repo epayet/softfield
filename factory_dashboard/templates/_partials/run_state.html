@@ -1,0 +1,2 @@
+{# How a run went, on Runs and a project's page: its verdict, else a pill for running or stopped. #}
+{% macro run_state(run) %}{% if run.verdict %}{{ run.verdict }}{% elif run.status == "running" %}<span class="pill running">running</span>{% elif run.status == "stopped" %}<span class="pill critical">stopped</span>{% else %}–{% endif %}{% endmacro %}

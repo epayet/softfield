@@ -57,7 +57,7 @@
   {% endif %}
   {% if unused %}
   <details class="fold unused">
-    <summary>{{ unused | length }} agent{{ "" if unused | length == 1 else "s" }} with no job in 30 days</summary>
+    <summary>{{ unused | length }} agent{{ "" if unused | length == 1 else "s" }} with no work in 30 days, replays aside</summary>
     {{ numbers(unused) }}
   </details>
   {% endif %}

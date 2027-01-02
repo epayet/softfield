@@ -1,15 +1,15 @@
 {% extends "base.html" %}
+{% from "_partials/page_plate.html" import page_plate %}
+{% from "_partials/run_state.html" import run_state %}
 {% block title %}{{ project }} · Project{% endblock %}
 {% block crumbs %}{% endblock %}
 {% block content %}
 <div class="page">
 
-<div class="page-plate">
-  <h1>{{ meta.name }}</h1>
-</div>
+{{ page_plate(meta.name) }}
 
 <section id="about" class="panel">
-  <h3>About</h3>
+  <h2>About</h2>
   {% if meta.description %}
   <p>{{ meta.description }}</p>
   {% endif %}
@@ -19,20 +19,20 @@
 </section>
 
 <section id="milestones" class="panel">
-  <h3>Milestones <span class="src">the 10 latest</span></h3>
+  <h2>Milestones{% if milestone_count > milestones | length %} <span class="src">the {{ milestones | length }} latest</span>{% endif %}</h2>
   {% if milestones %}
   <table>
     <tbody>
     {% for m in milestones %}
     <tr>
-      <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.key | upper }}</a></td>
+      <td class="id"><a href="/milestones/{{ m.key }}{{ q }}">{{ m.short }}</a></td>
       <td>{% if m.title %}{{ m.title }}{% endif %}</td>
       <td>{{ m.status or "–" }}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
-  {% if milestone_count > 10 %}
+  {% if milestone_count > milestones | length %}
   <p class="shown"><a href="/milestones{{ q }}">All milestones ›</a></p>
   {% endif %}
   {% else %}
@@ -41,18 +41,19 @@
 </section>
 
 <section id="runs" class="panel">
-  <h3>Runs</h3>
+  <h2>Runs <span class="src">the latest with work</span></h2>
   {% if runs %}
   <table>
     <tbody>
     {% for r in runs %}
     <tr>
-      <td>{% if r.ended %}<a href="/runs/{{ r.run_dir }}{{ q }}">{{ r.ended | when }}</a>{% else %}<a href="/runs/{{ r.run_dir }}{{ q }}">running</a>{% endif %}</td>
-      <td>{% if r.ended %}ended{% else %}running{% endif %}</td>
+      <td class="time"><a href="/runs/{{ r.run_dir }}{{ q }}">{{ (r.started | when) or r.run_dir }}</a></td>
+      <td>{{ run_state(r) }}</td>
     </tr>
     {% endfor %}
     </tbody>
   </table>
+  <p class="shown"><a href="/runs{{ q }}">All runs ›</a></p>
   {% else %}
   {% with words="No runs yet." %}{% include "_partials/empty.html" %}{% endwith %}
   {% endif %}

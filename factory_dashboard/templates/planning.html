@@ -19,7 +19,7 @@
     {# F84 D6: the reply being written, linked to its thread, and the replies after it #}
     {% set w = factory.writing %}
     <p class="writing-now"><span class="at-work lead"><span class="now-tag"><i class="lamp lit"></i>Working now</span></span> <a class="key" href="/planning/{{ w.thread }}">{{ w.thread | upper }}</a>, {{ w.title }} · {{ w.elapsed | ago }} in</p>
-    <p class="tile-reply">{% if w.count %}Then {{ w.count }} {{ "reply" if w.count == 1 else "replies" }} in line.{% endif %}</p>
+    {% if w.count %}<p class="tile-reply">Then {{ w.count }} {{ "reply" if w.count == 1 else "replies" }} in line.</p>{% endif %}
     {% elif factory.next_reply %}
     <p class="tile-reply">Your next reply: {{ factory.next_reply }}.</p>
     {% else %}

@@ -101,7 +101,7 @@ def get_run(
         return None
 
     jobs_rows = conn.execute(
-        "SELECT j.id, j.role, j.agent, j.attempt, t.ticket "
+        "SELECT j.id, j.role, j.agent, j.attempt, t.ticket, t.title "
         "FROM jobs j "
         "LEFT JOIN tickets t ON t.id = j.ticket_id "
         "WHERE j.run_id = ? "
@@ -113,19 +113,8 @@ def get_run(
         for r in jobs_rows
     ]
 
-    ticket_names: list[str] = []
-    for jr in jobs_rows:
-        if jr["ticket"] and jr["ticket"] not in ticket_names:
-            ticket_names.append(jr["ticket"])
-
-    tickets: list[dict[str, str]] = []
-    for name in ticket_names:
-        trow = conn.execute(
-            "SELECT t.ticket, t.title FROM tickets t WHERE t.ticket = ?",
-            (name,),
-        ).fetchone()
-        if trow:
-            tickets.append({"ticket": trow["ticket"], "title": trow["title"] or ""})
+    titles = {jr["ticket"]: jr["title"] or "" for jr in jobs_rows if jr["ticket"]}
+    tickets = [{"ticket": ticket, "title": title} for ticket, title in titles.items()]
 
     minutes: float | None = None
     if row["started"] and row["ended"]:

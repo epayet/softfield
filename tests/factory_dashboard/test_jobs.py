@@ -321,8 +321,34 @@ def client_with_overflow(db_path: Path) -> TestClient:
 
 def test_more_than_200_jobs_shows_200_and_count(client_with_overflow):
     html = client_with_overflow.get("/jobs").text
-    assert "200 of 217" in html
-    assert "17 more" in html
+    assert "the 200 latest of 217" in html
+    assert len(re.findall(r'<td class="time"><a href="/jobs/', html)) == 200
+
+
+def test_a_job_names_its_card_by_its_short_key_and_links_to_the_whole_one(
+    client_with_jobs, db_path
+):
+    client, _, _ = client_with_jobs
+    key = "f314-if-copilot-has-pacing-logic-it"
+    conn = open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        card = metrics.upsert_milestone(conn, project, key)
+        run = metrics.upsert_run(conn, project, "20260930-100000")
+        job = metrics.start_job(
+            conn,
+            run,
+            ticket_id=None,
+            milestone_id=card,
+            role="review",
+            agent=LOCAL,
+            attempt=1,
+            started="2026-09-30T10:40:00+02:00",
+        )
+    finally:
+        conn.close()
+    html = client.get(f"/jobs/{job}").text
+    assert f'<a href="/milestones/{key}?project={PROJECT}">F314</a>' in html
 
 
 def write_review_job(conn: sqlite3.Connection) -> int:
@@ -1411,6 +1437,26 @@ def test_job_page_stations_wrap_at_390px(page, client_with_jobs, db_path):
     assert stations.count() == 8
     assert len({stations.nth(i).bounding_box()["y"] for i in range(8)}) > 1
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
+
+
+@pytest.mark.parametrize("width", [360, 390, 1200])
+def test_job_page_station_names_stay_in_their_own_station(page, client_with_jobs, db_path, width):
+    """F440 review: with the checks' real names, a long one ran into the next station."""
+    client, _, _ = client_with_jobs
+    names = ("max-diff", "protected-files", "no-new-dependencies", "translations", "lint", "tests")
+    gates = [{"name": name, "ok": True, "seconds": 2.0, "log": "ok"} for name in names]
+    job_id = add_job(db_path, ended="2026-09-30T10:35:00+02:00", gates=gates)
+    page.set_viewport_size({"width": width, "height": 844})
+    open_page(page, client, f"/jobs/{job_id}")
+    page.evaluate("() => document.fonts.ready")
+    spilled = page.locator(".job-checks .stations li").evaluate_all(
+        """found => found.filter((li) => {
+            const words = document.createRange();
+            words.selectNodeContents(li);
+            return words.getBoundingClientRect().right > li.getBoundingClientRect().right;
+        }).map((li) => li.innerText)"""
+    )
+    assert spilled == []
 
 
 def test_projects_setup_stations_do_not_wrap(page, client_with_jobs):

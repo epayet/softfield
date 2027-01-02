@@ -1255,6 +1255,9 @@ def test_the_fold_says_how_the_board_works(board_client):
     content = fold[2]
     assert "Drag a card" in content
     assert "Send new order" in content
+    # its words sit in the one box the style sheet pads, and each says something itself
+    assert re.fullmatch(r"\s*<div>.*</div>\s*", content, re.S)
+    assert "Then what each" not in content
     swatches = re.findall(r'<i class="swatch ([a-z-]+)"></i>', content)
     assert len(swatches) == 5
     assert "bug" in swatches

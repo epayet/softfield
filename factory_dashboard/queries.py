@@ -21,7 +21,7 @@ from typing import overload
 
 from runner.config import Config, factorys_own, load_config
 from runner.metrics import STOPPED_SHORT
-from runner.tasks import BUGS, milestone_order, short_key
+from runner.tasks import BUGS, TaskError, milestone_order, short_key
 from runner.usage import CACHE_READ_WEIGHT, OUTPUT_WEIGHT
 
 DOLLARS_PER_TOKEN = 4 / 1_000_000  # per token-equivalent (D7)
@@ -926,6 +926,22 @@ def place_key(milestone: str | None, ticket: str) -> str:
     """The key a ticket row is placed by in the queue (`runner.order.place_key`): a bug's own
     id, else its card's short key."""
     return ticket if milestone == BUGS else short_key(milestone or "m0")
+
+
+def short_name(key: str) -> str:
+    """A milestone's short key (``f314``); a key no card has is itself. Two cards can share one,
+    so a link carries the whole key."""
+    try:
+        return short_key(key)
+    except TaskError:
+        return key
+
+
+def card_filter(card: str) -> tuple[str, tuple[object, ...]]:
+    """The condition on ``m.key`` for the Card filter of a page, and its parameters: the whole
+    key, or the short one (F314) it starts with."""
+    key = card.strip().lower()
+    return "(m.key = ? OR substr(m.key, 1, ?) = ?)", (key, len(key) + 1, f"{key}-")
 
 
 def board_places(conn: sqlite3.Connection, project: str) -> dict[str, int]:

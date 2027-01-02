@@ -12,11 +12,20 @@ from fastapi.responses import HTMLResponse
 
 from factory_dashboard.bar import render
 from factory_dashboard.overview import job_card
-from factory_dashboard.queries import _failed_gate, _parse_gates, _repo, usd
+from factory_dashboard.queries import (
+    _failed_gate,
+    _parse_gates,
+    _repo,
+    card_filter,
+    short_name,
+    usd,
+)
 from factory_dashboard.web import Db, Project
 from runner.usage import short
 
 router = APIRouter()
+
+SHOWN = 200  # the latest jobs the page lists
 
 
 @dataclass(frozen=True)
@@ -185,10 +194,9 @@ def list_jobs(
     params: list[object] = []
 
     if milestone:
-        # The long key, or the short one (F314) it starts with.
-        key = milestone.strip().lower()
-        conditions.append("(m.key = ? OR substr(m.key, 1, ?) = ?)")
-        params.extend([key, len(key) + 1, f"{key}-"])
+        condition, values = card_filter(milestone)
+        conditions.append(condition)
+        params.extend(values)
     if ticket:
         conditions.append("t.ticket = ?")
         params.append(ticket)
@@ -206,45 +214,30 @@ def list_jobs(
 
     # Probe jobs are excluded by default (D3).
     hide_probes = not all_jobs and not role
-    probe_where = f"{where} AND j.role != 'probe'" if hide_probes else where
-
-    count_sql = (
-        f"SELECT COUNT(*) AS n FROM jobs j "  # noqa: S608
-        f"JOIN runs r ON r.id = j.run_id "
-        f"JOIN projects p ON p.id = r.project_id "
-        f"LEFT JOIN tickets t ON t.id = j.ticket_id "
-        f"LEFT JOIN milestones m ON m.id = j.milestone_id "
-        f"WHERE {probe_where}"
+    matching = (
+        "FROM jobs j "
+        "JOIN runs r ON r.id = j.run_id "
+        "JOIN projects p ON p.id = r.project_id "
+        "LEFT JOIN tickets t ON t.id = j.ticket_id "
+        "LEFT JOIN milestones m ON m.id = j.milestone_id "
+        f"WHERE {where}"
     )
-    total = conn.execute(count_sql, params).fetchone()["n"]
+    counts = conn.execute(
+        f"SELECT COUNT(*) AS n, COUNT(CASE WHEN j.role = 'probe' THEN 1 END) AS probes {matching}",
+        params,
+    ).fetchone()
+    left_out = counts["probes"] if hide_probes else 0
+    total = counts["n"] - left_out
 
-    # Count probe jobs left out.
-    left_out = 0
-    if hide_probes:
-        probe_count_sql = (
-            f"SELECT COUNT(*) AS n FROM jobs j "  # noqa: S608
-            f"JOIN runs r ON r.id = j.run_id "
-            f"JOIN projects p ON p.id = r.project_id "
-            f"LEFT JOIN tickets t ON t.id = j.ticket_id "
-            f"LEFT JOIN milestones m ON m.id = j.milestone_id "
-            f"WHERE {where} AND j.role = 'probe'"
-        )
-        left_out = conn.execute(probe_count_sql, params).fetchone()["n"]
-
-    query_sql = (
-        f"SELECT j.id, j.started, j.ended, j.role, j.agent, j.attempt, "  # noqa: S608
-        f"j.outcome, j.tokens_in, j.tokens_out, j.gates, "
-        f"t.ticket, m.key AS milestone_key, m.title AS m_title, p.name AS project_name "
-        f"FROM jobs j "
-        f"JOIN runs r ON r.id = j.run_id "
-        f"JOIN projects p ON p.id = r.project_id "
-        f"LEFT JOIN tickets t ON t.id = j.ticket_id "
-        f"LEFT JOIN milestones m ON m.id = j.milestone_id "
-        f"WHERE {probe_where} "
+    rows = conn.execute(
+        "SELECT j.id, j.started, j.ended, j.role, j.agent, j.attempt, "
+        "j.outcome, j.tokens_in, j.tokens_out, j.gates, "
+        "t.ticket, m.key AS milestone_key, m.title AS m_title, p.name AS project_name "
+        f"{matching}{" AND j.role != 'probe'" if hide_probes else ''} "
         f"ORDER BY j.started DESC, j.id DESC "
-        f"LIMIT 201"
-    )
-    rows = conn.execute(query_sql, params).fetchall()
+        f"LIMIT {SHOWN}",
+        params,
+    ).fetchall()
 
     jobs: list[JobRow] = []
     for row in rows:
@@ -311,7 +304,6 @@ def jobs_page(
         outcome=outcome,
         all_jobs=every == "1",
     )
-    more = max(0, total - 200)
 
     filters = {
         "milestone": milestone,
@@ -332,7 +324,6 @@ def jobs_page(
             "active": "/jobs",
             "jobs": jobs,
             "total": total,
-            "more": more,
             "left_out": left_out,
             "milestone_filter": milestone,
             "ticket_filter": ticket,
@@ -362,6 +353,7 @@ def job_page(job_id: int, request: Request, conn: Db, project: Project) -> HTMLR
             "job": detail,
             "ticket": detail.ticket,
             "milestone_key": detail.milestone_key,
+            "card_name": short_name(detail.milestone_key or "").upper(),
         },
         is_factory_wide=True,
     )

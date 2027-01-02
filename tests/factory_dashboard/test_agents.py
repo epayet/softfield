@@ -256,7 +256,7 @@ def test_agents_with_no_job_in_30_days_are_folded_away(db_path: Path) -> None:
     main, fold = eff.split('<details class="fold unused">')
     assert "ollama-old" not in main
     assert "ollama-old" in fold
-    assert "1 agent with no job in 30 days" in fold
+    assert "1 agent with no work in 30 days, replays aside" in fold
     roles = section(html, "roles")
     assert "ollama-old" not in roles
     assert "planner" not in roles
@@ -265,7 +265,28 @@ def test_agents_with_no_job_in_30_days_are_folded_away(db_path: Path) -> None:
 
     # Within 30 days of its job, it is at work like the others, and there is no such fold.
     app.dependency_overrides[get_now] = lambda: NOW - timedelta(days=40)
-    assert "no job in 30 days" not in client.get("/agents").text
+    assert 'class="fold unused"' not in client.get("/agents").text
+
+
+def test_an_agent_that_only_replayed_tickets_is_folded_away(serve, db_path):
+    """F440 review: a bench tries many agents out, and none of them is at work for it."""
+    client = serve(live=False)
+    before = plates(client.get("/agents").text)
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        f1 = metrics.upsert_milestone(conn, project, "f1")
+        run = metrics.upsert_run(conn, project, "bench-20261001-080000", command="bench")
+        _job(conn, run, f1, None, "bench", "pi-qwen4", 1, "passed")
+        _job(conn, run, f1, None, "bench", LOCAL, 2, "passed")
+    finally:
+        conn.close()
+    html = client.get("/agents").text
+    assert list(plates(html)) == list(before)  # LOCAL, which has work too, stays
+    main, fold = section_raw(html, "efficiency").split('<details class="fold unused">')
+    assert "pi-qwen4" in fold and "pi-qwen4" not in main
+    assert "pi-qwen4" not in section(html, "roles")
+    assert f"<b>{len(before)}</b><span>at work this month</span>" in html
 
 
 def test_a_job_the_owner_stopped_is_no_attempt_but_its_minutes_count(tmp_path: Path) -> None:

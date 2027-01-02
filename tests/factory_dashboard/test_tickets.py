@@ -243,7 +243,9 @@ def test_filter_by_milestone_shows_only_matching(tickets_client):
     # The Card column shows "F1" (upper case short key) for f1 tickets
     assert re.search(r">F1<", html), "Card column should show 'F1' for f1 milestone"
     # The link goes to the exact milestone key (with project param)
-    assert re.search(r'href="/tickets\?milestone=f1', html), "milestone=f1 link not found"
+    assert re.search(r'href="/tickets\?project=coucou&amp;milestone=f1"', html)
+    # The form keeps the project the page is on
+    assert '<input type="hidden" name="project" value="coucou">' in html
     # Long-key milestone: filtering by short key prefix "f314" matches "f314-..."
     resp = tickets_client.get("/tickets?milestone=f314")
     html = resp.text
@@ -1432,7 +1434,7 @@ def test_the_tickets_page_has_card_column_with_milestone_links(tickets_client):
     html = tickets_client.get("/tickets").text
     # The Card cell for f1 milestones shows "F1" (upper case short key) with the exact link
     f1_card = re.search(
-        r'<td[^>]*>\s*<a href="/tickets\?milestone=f1[^"]*"[^>]*>F1</a>\s*</td>',
+        r'<td[^>]*>\s*<a href="/tickets\?project=coucou&amp;milestone=f1"[^>]*>F1</a>\s*</td>',
         html,
         re.S,
     )
@@ -1589,8 +1591,10 @@ def test_card_column_names_a_card_by_its_short_key(db_path, tickets_client):
     cell, _ = list_cells(html, "f314-04-says-why")
     link = re.fullmatch(r'<a href="([^"]*)">([^<]*)</a>', cell)
     assert link, cell
-    assert link[1].startswith(f"/tickets?milestone={key}")
+    assert unescape(link[1]) == f"/tickets?project={PROJECT}&milestone={key}"
     assert link[2] == "F314"
+    followed = tickets_client.get(unescape(link[1])).text  # only that card's tickets
+    assert set(re.findall(r'href="/tickets/([^"?]+)', followed)) == {"f314-04-says-why"}
     assert list_cells(html, "loose-01-no-card")[0] == "–"
 
 

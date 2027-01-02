@@ -17,7 +17,7 @@ from fastapi.responses import HTMLResponse
 from factory_dashboard.bar import render
 from factory_dashboard.blocked import BlockedFacts, get_blocked_info
 from factory_dashboard.board import WORDS, placed_card
-from factory_dashboard.queries import board_places, place, place_key
+from factory_dashboard.queries import board_places, card_filter, place, place_key
 from factory_dashboard.web import Db, Now, Project
 from runner import metrics
 from runner.requests import APPROVE_PLAN, QUEUE, SET_ASIDE
@@ -210,10 +210,9 @@ def list_later_tickets(
     params: list[object] = [project]
 
     if milestone:
-        # The long key, or the short one (F314) it starts with.
-        key = milestone.strip().lower()
-        conditions.append("(m.key = ? OR substr(m.key, 1, ?) = ?)")
-        params.extend([milestone, len(key) + 1, f"{key}-"])
+        condition, values = card_filter(milestone)
+        conditions.append(condition)
+        params.extend(values)
 
     conditions.append("t.state = 'later'")
 
@@ -252,10 +251,9 @@ def list_tickets(
     params: list[object] = [project]
 
     if milestone:
-        # The long key, or the short one (F314) it starts with.
-        key = milestone.strip().lower()
-        conditions.append("(m.key = ? OR substr(m.key, 1, ?) = ?)")
-        params.extend([milestone, len(key) + 1, f"{key}-"])
+        condition, values = card_filter(milestone)
+        conditions.append(condition)
+        params.extend(values)
     if state:
         conditions.append("t.state = ?")
         params.append(state)
