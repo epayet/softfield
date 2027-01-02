@@ -29,3 +29,12 @@ On the Overview's queue, start a ticket's goal where its first line starts, not 
 - `tests/factory_dashboard/test_overview.py` ends under 3850 lines, with no other test removed
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 559
+gate_failures: ['task-tests', 'task-tests']
+tokens: 10155
+```
