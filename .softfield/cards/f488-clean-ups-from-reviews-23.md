@@ -1,0 +1,7 @@
+# Milestone F488: Clean-ups from reviews
+
+> **State:** idea · **Origin:** review · **From:** F440 · **Edited:** no
+> Planted by the owner on 2027-01-02.
+
+## Notes
+- Simpler: `factory_dashboard/jobs.py` and `factory_dashboard/runs.py` each work out a job's or a run's minutes from its start and end twice, with the same four lines; make it one function in `factory_dashboard/queries.py`, about 12 lines less. From F440's review.
