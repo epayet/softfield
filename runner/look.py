@@ -10,13 +10,16 @@ it, f344, and what each disk wrote since boot, f305):
   place would fail or make a file in its data folder.
 - ``look page <address>`` prints a dashboard page as plain text, or its data as is when the
   address serves JSON. It asks the dashboard's own app, in this process: no server, no port,
-  and only ever a GET, so no form is sent and nothing can be approved or signed off.
+  and only ever a GET, so no form is sent and nothing can be approved or signed off. A long
+  page is read in parts (F427): ``--from`` starts at a line's words or at a number of
+  characters, and an address ending in ``#<id>`` at that element.
 
 Rows, cells and pages are capped, and the output says when it cut.
 """
 
 import getpass
 import os
+import re
 import shutil
 import sqlite3
 import stat
@@ -432,11 +435,13 @@ _BLOCKS = frozenset(
 
 
 class _Text(HTMLParser):
-    """A page's words, a line a block: no tag, script or style, no blank line."""
+    """A page's words, a line a block: no tag, script or style, no blank line. ``ids`` is the
+    index of the line each ``id`` starts at, the first when one is there twice."""
 
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
         self.lines: list[str] = []
+        self.ids: dict[str, int] = {}
         self._line: list[str] = []
         self._unseen = 0
 
@@ -451,6 +456,8 @@ class _Text(HTMLParser):
             self._unseen += 1
         elif tag in _BLOCKS:
             self._end_line()
+        if tag not in _UNSEEN and not self._unseen and (element := dict(attrs).get("id")):
+            self.ids.setdefault(element, len(self.lines))  # the line being built
 
     def handle_endtag(self, tag: str) -> None:
         if tag in _UNSEEN:
@@ -467,21 +474,68 @@ class _Text(HTMLParser):
         self._end_line()
 
 
-def text(html: str) -> str:
-    """An HTML page as plain text: its words, without tags, scripts or styles, blank runs
-    collapsed."""
+def _parsed(html: str) -> _Text:
     parser = _Text()
     parser.feed(html)
     parser.close()
-    return "\n".join(parser.lines)
+    return parser
 
 
-def page(db: Path, project: str, address: str) -> str:
+def text(html: str) -> str:
+    """An HTML page as plain text: its words, without tags, scripts or styles, blank runs
+    collapsed."""
+    return "\n".join(_parsed(html).lines)
+
+
+def _starts_at(shown: str, ids: dict[str, int], section: str | None, start: str | None) -> int:
+    """The character of ``shown`` a look starts at: ``start`` when it is a number, else the
+    first line from the section on that is its words, or else begins with them."""
+    lines = shown.split("\n")
+    first, where = 0, ""
+    if section is not None:
+        if section not in ids:
+            raise LookError(f"no section #{_one_line(section)} on that page")
+        first, where = ids[section], f" from #{_one_line(section)} on"
+    if start is not None and re.fullmatch("[0-9]+", start):
+        if int(start) >= len(shown):
+            raise LookError(
+                f"--from {start} is past the end: the page is {len(shown)} characters long"
+            )
+        return int(start)
+    if start is not None:
+        wanted = " ".join(start.split()).casefold()
+        if not wanted:
+            raise LookError("--from is empty: give the words a line begins with, or a number")
+        rest = [line.casefold() for line in lines[first:]]
+        exact = (i for i, line in enumerate(rest) if line == wanted)
+        begins = (i for i, line in enumerate(rest) if line.startswith(wanted))
+        found = next(exact, next(begins, None))
+        if found is None:
+            raise LookError(f"no line{where} begins with {_one_line(start)!r}")
+        first += found
+    return min(sum(len(line) + 1 for line in lines[:first]), len(shown))
+
+
+def _part(shown: str, at: int) -> str:
+    """At most ``MAX_PAGE`` characters of ``shown`` from ``at``, then where they are in it,
+    unless that is the whole of it."""
+    end, total = min(at + MAX_PAGE, len(shown)), len(shown)
+    if end < total:
+        return (
+            f"{shown[at:end]}\n(cut: characters {at} to {end} of {total}; go on with --from {end})"
+        )
+    if at:
+        return f"{shown[at:]}\n(characters {at} to {total} of {total})"
+    return shown
+
+
+def page(db: Path, project: str, address: str, start: str | None = None) -> str:
     """The dashboard's page at ``address`` (``/``, ``/planning``, ``/milestones/f95``, with its
     query if any) over ``db``, showing ``project``: an HTML page as ``text``, a JSON answer as
-    is, at most ``MAX_PAGE`` characters, then a line saying how long the answer took. One GET
-    on the dashboard's app in this process, its own redirects followed; nothing listens and
-    nothing leaves the machine."""
+    is, at most ``MAX_PAGE`` characters, then a line saying how long the answer took. It starts
+    at the element ``#<id>`` of the address, and at ``start`` (``--from``: words or a number of
+    characters). One GET on the dashboard's app in this process, its own redirects followed;
+    nothing listens and nothing leaves the machine."""
     with warnings.catch_warnings():  # the import's own warnings aren't the page's words
         warnings.simplefilter("ignore")
         from fastapi.testclient import TestClient  # FastAPI loads only for this command
@@ -491,6 +545,7 @@ def page(db: Path, project: str, address: str) -> str:
     if not address.startswith("/") or address.startswith("//"):
         raise LookError(f"an address is a page's path, like /planning, not {_one_line(address)!r}")
     _present(db)
+    path, named, section = address.partition("#")
     client = TestClient(
         create_app(db, project),
         base_url=f"http://{HOST}",
@@ -499,12 +554,15 @@ def page(db: Path, project: str, address: str) -> str:
     )
     # the floor's data address answers JSON when asked for it (`/line/live`)
     started = time.perf_counter()  # the app's answer alone: not the command's start-up
-    response = client.get(address, headers={"accept": "application/json, text/html"})
+    response = client.get(path, headers={"accept": "application/json, text/html"})
     took = time.perf_counter() - started
     if response.status_code >= 400:
         raise LookError(f"no page at {address} (the dashboard answered {response.status_code})")
     kind = response.headers.get("content-type", "")
-    shown = text(response.text) if "html" in kind else response.text
-    if len(shown) > MAX_PAGE:
-        shown = f"{shown[:MAX_PAGE]}\n(cut: the first {MAX_PAGE} of {len(shown)} characters)"
-    return f"{shown}\n(answered in {took:.2f} s)"
+    if "html" in kind:
+        parsed = _parsed(response.text)
+        shown, ids = "\n".join(parsed.lines), parsed.ids
+    else:
+        shown, ids = response.text, {}
+    at = _starts_at(shown, ids, section if named else None, start)
+    return f"{_part(shown, at)}\n(answered in {took:.2f} s)"

@@ -461,7 +461,152 @@ def test_page_cuts_a_long_page_and_says_so(db, monkeypatch):
     whole = _body(look.page(db, PROJECT, "/planning"))
     monkeypatch.setattr(look, "MAX_PAGE", 100)
     out = _body(look.page(db, PROJECT, "/planning"))
-    assert out == f"{whole[:100]}\n(cut: the first 100 of {len(whole)} characters)"
+    total = len(whole)
+    assert out == f"{whole[:100]}\n(cut: characters 0 to 100 of {total}; go on with --from 100)"
+
+
+# A page of our own: the words and sections are known, and no file of the owner's is read.
+_SECTIONS = """<html><head><title>Memory</title><script id="in-script">var a;</script></head><body>
+<p>Known range of things</p>
+<section id="part-yours"><h2>Yours</h2><div>owner.md</div></section>
+<div>known   RANGE</div>
+<section id="part-project"><h2>The project's</h2><p>project.md</p>
+<p>Known range, here</p><p>Known range</p></section>
+<p>before <span id="mid">the middle</span> after</p>
+<div id="twice">first</div><div id="twice">second</div>
+<template><div id="in-template">unseen</div></template>
+<p>The end</p></body></html>"""
+
+
+def _serve(monkeypatch, body: str, kind: str = "text/html") -> None:
+    """The dashboard answers every GET with ``body``."""
+    import httpx
+    from fastapi.testclient import TestClient
+
+    def get(self, url, **kwargs):
+        return httpx.Response(200, headers={"content-type": kind}, content=body.encode())
+
+    monkeypatch.setattr(TestClient, "get", get)
+
+
+def _look(db: Path, address: str = "/memory", start: str | None = None) -> str:
+    return _body(look.page(db, PROJECT, address, start))
+
+
+def _from_line(line: str) -> str:
+    """The sample page from its first line that is exactly ``line`` to its end, as a look
+    prints it."""
+    whole = look.text(_SECTIONS)
+    lines = whole.split("\n")
+    rest = "\n".join(lines[lines.index(line) :])
+    at = len(whole) - len(rest)
+    return f"{rest}\n(characters {at} to {len(whole)} of {len(whole)})"
+
+
+@pytest.mark.parametrize("size", [1, 7, 40])
+def test_following_each_from_gives_back_the_whole_page(db, monkeypatch, size):
+    _serve(monkeypatch, _SECTIONS)
+    whole = look.text(_SECTIONS)
+    monkeypatch.setattr(look, "MAX_PAGE", size)
+    got, start = "", None
+    while True:
+        part, _, note = _look(db, start=start).rpartition("\n")
+        got += part
+        cut = re.fullmatch(
+            rf"\(cut: characters (\d+) to (\d+) of {len(whole)}; go on with --from (\d+)\)", note
+        )
+        if not cut:
+            break
+        assert cut[1] == (start or "0") and cut[2] == cut[3]
+        start = cut[3]
+    assert note == f"(characters {start} to {len(whole)} of {len(whole)})"
+    assert got == whole
+
+
+def test_a_page_printed_whole_has_no_position_line(db, monkeypatch):
+    _serve(monkeypatch, _SECTIONS)
+    assert _look(db) == _look(db, start="0") == look.text(_SECTIONS)
+
+
+def test_from_words_prefers_the_exact_line_whatever_its_case(db, monkeypatch):
+    _serve(monkeypatch, _SECTIONS)
+    assert _look(db, start="Known Range") == _from_line("known RANGE")
+
+
+def test_from_words_falls_back_to_the_first_line_that_begins_with_them(db, monkeypatch):
+    _serve(monkeypatch, _SECTIONS)
+    assert _look(db, start="known range of") == _from_line("Known range of things")
+
+
+@pytest.mark.parametrize(
+    ("section", "line"),
+    [
+        ("part-yours", "Yours"),
+        ("part-project", "The project's"),
+        ("mid", "before the middle after"),
+        ("twice", "first"),
+    ],
+)
+def test_a_section_starts_at_its_elements_first_line(db, monkeypatch, section, line):
+    _serve(monkeypatch, _SECTIONS)
+    assert _look(db, f"/memory#{section}") == _from_line(line)
+
+
+def test_a_section_is_cut_like_a_page(db, monkeypatch):
+    _serve(monkeypatch, _SECTIONS)
+    whole = look.text(_SECTIONS)
+    at = whole.index("Yours")
+    monkeypatch.setattr(look, "MAX_PAGE", 10)
+    assert _look(db, "/memory#part-yours") == (
+        f"{whole[at : at + 10]}\n"
+        f"(cut: characters {at} to {at + 10} of {len(whole)}; go on with --from {at + 10})"
+    )
+
+
+def test_from_words_are_looked_for_from_the_section_on(db, monkeypatch):
+    _serve(monkeypatch, _SECTIONS)
+    assert _look(db, "/memory#part-project", "known range") == _from_line("Known range")
+
+
+def test_from_a_number_decides_alone_whatever_the_section(db, monkeypatch):
+    _serve(monkeypatch, _SECTIONS)
+    assert _look(db, "/memory#part-project", "3") == _look(db, start="3")
+
+
+def test_a_number_works_on_json(db, monkeypatch):
+    _serve(monkeypatch, '{"a": 12345}', "application/json")
+    assert _look(db, "/line/live", "6") == "12345}\n(characters 6 to 12 of 12)"
+
+
+@pytest.mark.parametrize(
+    ("address", "start", "said"),
+    [
+        ("/memory#nowhere", None, "#nowhere"),
+        ("/memory#nowhere", "3", "#nowhere"),
+        ("/memory#in-script", None, "#in-script"),
+        ("/memory#in-template", None, "#in-template"),
+        ("/memory#", None, "#"),
+        ("/memory", "no such words", "no such words"),
+        ("/memory#part-project", "Yours", "part-project"),
+        ("/memory", "", "empty"),
+        ("/memory", "  ", "empty"),
+        ("/memory", "{total}", "{total} characters"),
+        ("/memory", "999999", "{total} characters"),
+    ],
+)
+def test_a_start_that_is_not_there_is_one_plain_line(db, monkeypatch, address, start, said):
+    _serve(monkeypatch, _SECTIONS)
+    total = len(look.text(_SECTIONS))
+    start = start if start is None else start.format(total=total)
+    with pytest.raises(look.LookError) as refused:
+        look.page(db, PROJECT, address, start)
+    line = str(refused.value)
+    assert len(line.splitlines()) == 1 and said.format(total=total) in line
+
+
+def test_a_section_of_a_json_address_is_refused(db):
+    with pytest.raises(look.LookError, match="#part-project"):
+        look.page(db, PROJECT, "/line/live#part-project")
 
 
 @pytest.mark.parametrize(
@@ -835,6 +980,17 @@ def test_the_command_prints_a_select_and_a_page(in_repo, capsys):
     assert cli.main(["look", "page", "/planning"]) == 0
     out = capsys.readouterr().out
     assert "Parallel work" in out and "<" not in out
+
+
+def test_the_command_starts_a_page_from_words_or_a_number(in_repo, capsys):
+    assert cli.main(["look", "page", "/planning", "--from", "0"]) == 0
+    whole = _body(capsys.readouterr().out.removesuffix("\n"))
+    assert cli.main(["look", "page", "/planning", "--from", "Parallel work"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("Parallel work") and "(characters " in out
+    at = whole.index("Parallel work")
+    assert cli.main(["look", "page", "/planning", "--from", str(at)]) == 0
+    assert capsys.readouterr().out.startswith("Parallel work")
 
 
 @pytest.mark.parametrize(

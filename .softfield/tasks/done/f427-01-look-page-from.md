@@ -39,3 +39,10 @@ Read D1 to D5 in `.softfield/cards/f427-softfield-look-page-stops-at-40.md`.
 - on the live dashboard, `softfield look page /memory --from "Known range"` starts at that heading, and `softfield look page /memory#part-project` starts at the project's own part
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
