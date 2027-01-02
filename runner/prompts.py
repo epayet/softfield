@@ -889,6 +889,10 @@ no `title` on any other card.
 - A "Clean-ups from reviews" card is planned as one developer ticket per line (two lines on \
 one file share one), each `refactor: true` (F366) when it keeps the behaviour, with no \
 mock-up, and its Done when is each line's change.
+- Before you end, go back over each ticket you wrote or changed and count what each asks for, \
+not its lines: a Done when line with an "and", a semicolon or a list often holds several things. \
+Split a ticket that asks for more than four (ADR 73; "Count the things, not the lines" in \
+runner/instructions/task-writing.md shows one), unless its parts can't be merged alone.
 - A plan whose tickets grow a file to within 10% of its `[checks]` limit \
 (.softfield/project.toml), or need code from a module that imports theirs, puts the split or \
 the move first, as its own move-only lead ticket (ADR 55 item 8).

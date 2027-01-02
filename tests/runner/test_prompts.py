@@ -1778,3 +1778,17 @@ def test_the_planner_is_told_a_ticket_asks_for_at_most_four_things():
     tickets = lead["Tickets"]
     assert "A ticket asks for at most four things" in tickets
     assert tickets in prompts.brief(ROOT, "planner")[0]
+
+
+def test_the_planner_counts_the_things_a_ticket_asks_for_before_it_ends():
+    """ADR 73 item 3: on 2 January three of fifteen new tickets packed six to ten things in
+    their lines. The craft shows one split; the brief asks for the count."""
+    said = " ".join(prompts.PLANNER.split())
+    assert "count what each asks for, not its lines" in said
+    assert "runner/instructions/task-writing.md" in said
+    doc = (ROOT / "runner" / "instructions" / "task-writing.md").read_text(encoding="utf-8")
+    craft = doc.split("**Count the things, not the lines.**")
+    assert len(craft) == 2
+    example = craft[1].split("\n- **")[0]
+    assert "**Packed:**" in example
+    assert "**Split:**" in example
