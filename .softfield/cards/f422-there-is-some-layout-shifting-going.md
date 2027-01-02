@@ -1,6 +1,7 @@
 # Milestone F422: Run and Stop on the Projects page no longer make the page jump
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f422-there-is-some-layout-shifting-going-start`. Report: [`.softfield/reviews/f422-there-is-some-layout-shifting-going.md`](../reviews/f422-there-is-some-layout-shifting-going.md).
 > Planted by the owner on 2026-12-24.
 
 ## Notes
