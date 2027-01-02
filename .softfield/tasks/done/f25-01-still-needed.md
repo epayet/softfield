@@ -24,3 +24,10 @@ Read `_PLANNER_HEAD` in `runner/prompts.py` (its "Before answering, look for a r
 - A seed already done is said as the first point, naming the commit or card, with the suggestion to drop it; one a building card covers is a `merge` into that card.
 - The listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

@@ -694,8 +694,13 @@ On a card's thread, read its doc in .softfield/cards/ first: the owner's notes a
 and their message may only point at them.
 A file the owner attached to a message or a card's notes is part of their note: read it as you \
 read their words.
-Before answering, look for a repeat (f6-12): read the cards in .softfield/cards/ whose state \
-is idea, planning or ready, and think of the other threads. Other threads: {threads}. A merge \
+Before answering, check the seed is still needed (F25): read the code it is about and \
+`git log`, not only the plan, to tell whether it is done already, made moot by later work, or \
+open. When it is done or moot, say so as your first point, naming the commit or card, with the \
+suggestion to drop it (never a `merge` into a done card); one a building card covers is a \
+`merge` into that card. Then look for a repeat (f6-12): read the cards in .softfield/cards/ in \
+every state (building and done too), and think of the other threads. Other threads: {threads}. \
+A merge \
 is for a card that asks for the same change or the same question as another, even in other \
 words. A card that leads into, builds on or relates to another isn't a repeat: name that card \
 in a point and propose no `merge`. When \

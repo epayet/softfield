@@ -259,16 +259,32 @@ def test_the_general_thread_has_no_branch_and_proposes_seeds():
 
 @pytest.mark.parametrize("text", [prompts.PLANNER, prompts.PLANNER_GENERAL])
 def test_both_planner_prompts_look_for_duplicates_and_propose_a_merge(text):
-    """f6-12: before answering, the cards in .softfield/cards/ (idea, planning or ready) and the
+    """f6-12: before answering, the cards in .softfield/cards/ (every state, F25 D2) and the
     other threads; a repeat is a point and a `merge` proposal, which the runner applies at
     once (F49 D1), keeping the more advanced card (D2)."""
     looks = text.index("Before answering")
-    assert ".softfield/cards/" in text[looks:] and "idea, planning or ready" in text
+    assert ".softfield/cards/ in every state (building and done too)" in text[looks:]
+    assert "idea, planning or ready" not in text
     assert "{threads}" in text and "repeats another" in text
     assert "`merge`" in text and '"into"' in text.split("```json", 1)[1]
     assert "applies the merge on its own" in text and "once the owner approves" not in text
     assert "ready over planning over idea" in text
     assert text.index("Before answering") < text.index("```json")
+
+
+@pytest.mark.parametrize(
+    "text", [prompts.PLANNER, prompts.PLANNER_GENERAL], ids=["card", "general"]
+)
+def test_the_planner_checks_a_seed_is_still_needed_before_answering(text):
+    """F25 D1-D3: against the code and `git log`; done is dropped, a building card merged into."""
+    rendered = text.format(thread="F1", card="f1", comments="", text="x", threads="none")
+    [check] = [part for part in rendered.split("\n") if part.startswith("Before answering")]
+    assert "check the seed is still needed" in check
+    assert "read the code it is about and `git log`, not only the plan" in check
+    assert "done already, made moot by later work, or open" in check
+    assert "your first point, naming the commit or card" in check
+    assert "suggestion to drop it" in check
+    assert "one a building card covers is a `merge` into that card" in check
 
 
 @pytest.mark.parametrize(
