@@ -1652,8 +1652,9 @@ body:has(.map-page) .to-top { display: none; }
 #aside details.remove > summary { list-style: none; }
 #aside details.remove > summary::-webkit-details-marker { display: none; }
 #aside details.remove[open] > summary { border-color: var(--hazard); }
-#aside .confirm { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 10px 0 0;
+#aside .confirm { display: none; flex-basis: 100%; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin: 10px 0 0;
   padding: 10px 12px; background: var(--plate); border-left: 3px solid var(--ink-2); }
+#aside details.remove[open] + .confirm { display: flex; }
 #aside .confirm span { font-size: 14px; }
 #aside .confirm small { flex-basis: 100%; color: var(--muted); font: 12px var(--mono); }
 /* F382-02: since-the-review plate on the thread page */

@@ -27,7 +27,7 @@ D2 and D3 in `.softfield/cards/f463-clean-ups-from-reviews-14.md`.
   - `_tell_the_lead`, `_send_back` and `_send_planted` call it. `_ask_for_the_plan` only has a text, so it calls `_tell_the_lead`.
   - `_send_planted` keeps the lane: it adds `planner.LANE` to the words before, and stars the thread after.
 - **The card's file:** `def _plant_card` in `runner/planting.py` calls `_commit_file` from `runner/board.py`, already imported there. It still makes the cards' folder first, and puts the card on the board only after the commit.
-- `GitError` and `with_trailers` stay imported in `runner/planting.py`: `def _drop_seed` uses both. Remove the imports nothing uses any more in the three modules.
+- `with_trailers` stays imported in `runner/planting.py`: `def _split` uses it. Remove the imports nothing uses any more in the three modules.
 - For the new test, make only git's `commit` fail (`Git.run` patched to raise `GitError` for it and to call the real one otherwise), so that the undo really runs. `test_a_split_whose_commit_fails_leaves_main_and_the_threads_as_they_were` in `tests/runner/test_planting.py` is the nearest example.
 
 ### Done when

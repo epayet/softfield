@@ -62,31 +62,35 @@
 {% endif %}
 
 {% if is_later %}
-<section id="aside" class="panel aside{% if on_its_way or removing %} sent{% endif %}">
+{# pressed, the plate says what is on its way at once; a press that never arrives takes it back,
+   as base.html can't: it leaves alone a button its page has hidden #}
+{% set pressed = "const aside = this.closest('.aside'), answer = document.getElementById('ticket-aside-status');"
+  ~ " this.disabled = true; aside.querySelector('.way span').textContent = this.dataset.way;"
+  ~ " answer.textContent = ''; answer.classList.remove('send-fail'); aside.classList.add('sent')" %}
+<section id="aside" class="panel aside{% if on_its_way or removing %} sent{% endif %}"
+  hx-on::after-request="if (!event.detail.successful) { const answer = document.getElementById('ticket-aside-status'); event.detail.elt.disabled = false; this.classList.remove('sent'); answer.classList.add('send-fail'); answer.textContent = 'Didn\'t hear back from the factory: press again.' }">
   <div class="plate"><b>Set aside</b><span>.softfield/tasks/later/</span></div>
   <p class="say">This ticket won't run until you queue it, or you remove it.</p>
   <p class="then">Queued, it goes to the end of the line; move it on the board once it is there.</p>
   {% if not on_its_way and not removing %}
-  {# pressed, the plate shows on its way at once; the runner's answer lands below it #}
   <div class="buttons">
-    <button type="button" class="go btn" id="queue" data-sending="Queuing…" hx-post="/requests" hx-swap="innerHTML"
+    <button type="button" class="go btn" id="queue" data-way="Queue it" hx-post="/requests" hx-swap="innerHTML"
       hx-target="#ticket-aside-status"
       hx-vals='{"kind": "queue", "project": {{ project | tojson }}, "subject": {{ ticket.ticket | tojson }}}'
-      hx-on::before-request="this.disabled = true; this.closest('.aside').classList.add('sent')">Queue it</button>
-    <details class="remove">
-      <summary class="btn plain">Remove</summary>
-      <div class="confirm">
-        <span>Remove {{ short_ticket }}? It leaves the board and won't run.</span>
-        <button type="button" class="btn go" id="remove-ticket" data-sending="Removing…" hx-post="/requests" hx-swap="innerHTML"
-          hx-target="#ticket-aside-status"
-          hx-vals='{"kind": "drop_ticket", "project": {{ project | tojson }}, "subject": {{ ticket.ticket | tojson }}}'
-          hx-on::before-request="this.disabled = true; var aside = this.closest('.aside'); aside.classList.add('sent'); aside.querySelector('.way').textContent = 'Removing · on its way · at the runner\'s next pick'">Remove</button>
-        <small>git keeps it, and its review still names the finding</small>
-      </div>
-    </details>
+      hx-on::before-request="{{ pressed }}">Queue it</button>
+    {# its question sits beside the fold, not in it, so opening it moves neither button #}
+    <details class="remove"><summary class="btn plain">Remove</summary></details>
+    <div class="confirm">
+      <span>Remove {{ short_ticket }}? It leaves the board and won't run.</span>
+      <button type="button" class="btn go" id="remove-ticket" data-way="Removing" hx-post="/requests" hx-swap="innerHTML"
+        hx-target="#ticket-aside-status"
+        hx-vals='{"kind": "drop_ticket", "project": {{ project | tojson }}, "subject": {{ ticket.ticket | tojson }}}'
+        hx-on::before-request="{{ pressed }}">Remove</button>
+      <small>git keeps it, and its review still names the finding</small>
+    </div>
   </div>
   {% endif %}
-  <div class="way">{{ "Removing" if removing else "Queue it" }} · on its way · at the runner's next pick</div>
+  <div class="way"><span>{{ "Removing" if removing else "Queue it" }}</span> · on its way · at the runner's next pick</div>
   <div id="ticket-aside-status"></div>
 </section>
 {% endif %}

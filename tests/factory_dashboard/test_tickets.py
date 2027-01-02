@@ -745,7 +745,7 @@ def test_the_queue_it_button_targets_a_place_on_the_page(later_client):
     target = re.search(r'hx-target="#([^"]+)"', button.group(0))
     assert target
     assert f'id="{target.group(1)}"' in html
-    assert "classList.add('sent')" in button.group(0)  # on its way at once, as the mock-up
+    assert "classList.add('sent')" in unescape(button.group(0))  # on its way at once
 
 
 def test_a_later_ticket_page_state_pill_says_set_aside(later_client):
@@ -1629,18 +1629,17 @@ def test_a_set_aside_ticket_page_has_remove_beside_queue_it(later_client):
     """F231 D3: Remove sits beside Queue it, folded behind one more press; the fold asks
     once more, and its second Remove posts drop_ticket for the ticket."""
     html = later_client.get("/tickets/f1-99-later").text
-    raw = section_raw(html, "aside")
     # Queue it is still there, and Remove beside it
-    assert re.search(r'<button[^>]*id="queue"[^>]*>Queue it</button>', raw, re.S)
+    assert re.search(r'<button[^>]*id="queue"[^>]*>Queue it</button>', html, re.S)
     # the fold: closed by default, its summary the first Remove
-    fold = re.search(r'<details[^>]*class="remove"[^>]*>', raw)
+    fold = re.search(r'<details[^>]*class="remove"[^>]*>', html)
     assert fold, "no Remove fold"
     assert "open" not in fold.group(0)
-    assert re.search(r"<summary[^>]*>Remove</summary>", raw)
+    assert re.search(r"<summary[^>]*>Remove</summary>", html)
     # the question, as the mock-up asks it
-    assert "Remove f1-99? It leaves the board and won't run." in raw
+    assert "Remove f1-99? It leaves the board and won't run." in section(html, "aside")
     # the second Remove posts drop_ticket with the ticket's id as subject
-    btn = re.search(r'<button[^>]*id="remove-ticket"[^>]*>', raw)
+    btn = re.search(r'<button[^>]*id="remove-ticket"[^>]*>', html)
     assert btn, "no second Remove button"
     assert _posted(btn.group(0)) == {
         "kind": "drop_ticket",
@@ -1667,7 +1666,7 @@ def test_an_open_drop_ticket_shows_removing_on_its_way_and_no_buttons(db_path, l
     assert "sent" in aside_match.group(1)
     raw = section_raw(html, "aside")
     # the plate says Removing, and neither button is there
-    assert "Removing · on its way · at the runner's next pick" in raw
+    assert "Removing · on its way · at the runner's next pick" in section(html, "aside")
     assert re.search(r">Queue it</button>", raw) is None
     assert re.search(r">Remove</button>", raw) is None
     assert '<details class="remove"' not in raw
@@ -1711,3 +1710,47 @@ def test_remove_fold_asks_once_then_shows_removing_at_once(page, later_client):
         "Removing · on its way · at the runner's next pick"
     )
     expect(page.locator("#aside .buttons")).to_be_hidden()
+
+
+@pytest.mark.parametrize("width", [390, 1440])
+def test_the_remove_fold_opens_under_both_buttons(page, later_client, width):
+    """The first press moves neither button; its question takes a row of its own, as the
+    mock-up draws it."""
+    page.set_viewport_size({"width": width, "height": 844})
+    open_page(page, later_client, "/tickets/f1-99-later")
+    queue, remove = page.locator("#queue"), page.locator("#aside details.remove > summary")
+    before = (queue.bounding_box(), remove.bounding_box())
+    assert before[0]["y"] == before[1]["y"]
+    remove.click()
+    assert (queue.bounding_box(), remove.bounding_box()) == before
+    asks, row = (page.locator(f"#aside {at}").bounding_box() for at in (".confirm", ".buttons"))
+    assert (asks["x"], asks["width"]) == (row["x"], row["width"])
+    assert asks["y"] >= before[0]["y"] + before[0]["height"]
+
+
+@pytest.mark.parametrize(
+    ("button", "way"),
+    [
+        ("#queue", "Queue it · on its way · at the runner's next pick"),
+        ("#remove-ticket", "Removing · on its way · at the runner's next pick"),
+    ],
+)
+def test_a_press_that_never_arrives_gives_the_buttons_back(page, later_client, button, way):
+    """A Remove or a Queue it the dashboard never answered isn't on its way: the plate goes,
+    the page says so, and either button can be pressed again."""
+    from playwright.sync_api import expect
+
+    open_page(page, later_client, "/tickets/f1-99-later")
+    page.route("**/requests", lambda route: route.abort())
+    page.locator("#aside details.remove > summary").click()
+    page.locator("#remove-ticket").click()
+    expect(page.locator("#ticket-aside-status")).to_have_text(
+        "Didn't hear back from the factory: press again."
+    )
+    expect(page.locator("#aside .way")).to_be_hidden()
+    expect(page.locator("#remove-ticket")).to_be_enabled()
+    page.unroute("**/requests")
+    page.locator(button).click()
+    expect(page.locator("#aside .way")).to_have_text(way)
+    expect(page.locator("#aside .way")).to_be_visible()
+    expect(page.locator("#ticket-aside-status")).not_to_contain_text("press again")

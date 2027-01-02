@@ -67,6 +67,22 @@ def _commit_file(git: Git, path: Path, text: str, message: str) -> None:
     _commit_files(git, {path: text}, message)
 
 
+def _remove_file(git: Git, path: Path, message: str) -> str:
+    """``path`` ``git rm``ed in a commit of its own, by the runner, and its name in the repo;
+    back if the commit fails. git refuses to remove an edited file: the edit stays."""
+    rel = path.relative_to(git.repo).as_posix()
+    try:
+        git.run("rm", "-q", "--", rel)
+        message = with_trailers(message, agent="runner")
+        git.run("commit", "-q", "--no-verify", "-m", message, "--", rel)
+    except GitError:
+        git.run("reset", "-q", "--", rel, check=False)
+        if not path.is_file():
+            git.run("checkout", "-q", "--", rel, check=False)
+        raise
+    return rel
+
+
 # --- the numbers the list replaced (F222 D4, D8): read once by the move, then removed ----------
 
 _OLD_CARD_NUMBER_RE = re.compile(r"\*\*Priority:\*\*[ \t]*(\d+)\b")

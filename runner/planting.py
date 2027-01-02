@@ -17,7 +17,7 @@ from typing import Any, NamedTuple
 
 from runner import card_docs, metrics, planner, session, setup
 from runner.approvals import _drafts, _undo
-from runner.board import _commit_file
+from runner.board import _commit_file, _remove_file
 from runner.gitops import Git, GitError, with_trailers
 from runner.session import _has_branch
 from runner.tasks import full_key, milestone_file
@@ -321,16 +321,7 @@ def _drop_seed(
     )
     if tickets:
         return f"{name} has tickets ({', '.join(tickets)}): not removed"
-    rel = doc.relative_to(repo).as_posix()
-    git = Git(repo)
-    try:
-        git.run("rm", "-q", "--", rel)
-        message = with_trailers(f"{name} removed", agent="runner")
-        git.run("commit", "-q", "--no-verify", "-m", message, "--", rel)
-    except GitError:
-        git.run("reset", "-q", "--", rel, check=False)
-        git.run("checkout", "-q", "--", rel, check=False)
-        raise
+    rel = _remove_file(Git(repo), doc, f"{name} removed")
     at = now.isoformat()
     if thread in metrics.thread_cards(conn, project_id):
         thread_id = metrics.planner_thread(conn, project_id, thread, at)["id"]

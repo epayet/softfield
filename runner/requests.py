@@ -41,6 +41,7 @@ from runner.board import (
     _card_reserve,
     _card_subject,
     _queue_last,
+    _remove_file,
     _reorder,
 )
 from runner.config import project_name
@@ -837,17 +838,7 @@ def _drop_ticket(repo: Path, conn: sqlite3.Connection, project_id: int, subject:
     path = later.get(str(subject))
     if path is None:
         return f"{subject} is not set aside: not removed"
-    rel = path.relative_to(repo).as_posix()
-    git = Git(repo)
-    try:
-        git.run("rm", "-q", "--", rel)
-        message = with_trailers(f"{path.stem} removed by the owner", agent="runner")
-        git.run("commit", "-q", "--no-verify", "-m", message, "--", rel)
-    except GitError:
-        git.run("reset", "-q", "--", rel, check=False)
-        if not path.is_file():  # git refuses to rm an edited file: the edit stays
-            git.run("checkout", "-q", "--", rel, check=False)
-        raise
+    rel = _remove_file(Git(repo), path, f"{path.stem} removed by the owner")
     metrics.upsert_ticket(conn, project_id, path.stem, state=metrics.REMOVED)
     return f"removed {rel}"
 
@@ -947,15 +938,7 @@ def _reject(
     tickets = list(repo.glob(f".softfield/tasks/*/{thread}-*.md"))
     if tickets or state == _BUILDING:
         return said
-    rel = doc.relative_to(repo).as_posix()
-    try:
-        git.run("rm", "-q", "--", rel)
-        message = with_trailers(f"{name} rejected", agent="runner")
-        git.run("commit", "-q", "--no-verify", "-m", message, "--", rel)
-    except GitError:
-        git.run("reset", "-q", "--", rel, check=False)
-        git.run("checkout", "-q", "--", rel, check=False)
-        raise
+    _remove_file(git, doc, f"{name} rejected")
     at = now.isoformat()
     for row in _replies_queued(conn, project_id, thread):
         metrics.finish_queued(conn, row["id"], at)

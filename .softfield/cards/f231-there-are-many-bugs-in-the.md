@@ -46,3 +46,4 @@ The Seed column holds the owner's ideas and the few bugs worth a run. Every set-
 ## Before and after
 - `/tickets/bug-60-stop-repeated-failed-calls`
 - `/board`
+- `/tickets/bug-60-stop-repeated-failed-calls`, tap "Remove"

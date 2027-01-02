@@ -239,6 +239,19 @@ def test_a_drop_the_runner_cant_apply_is_refused_and_main_is_unchanged(
     assert _card_state(repo, "f11-test") == "idea"
 
 
+def test_a_drop_git_refuses_keeps_the_owners_edit(repo):
+    """git won't remove a file with an edit not committed: the edit stays (F231's review)."""
+    head = _seeded(repo)
+    doc = repo / ".softfield" / "cards" / "f11-test.md"
+    doc.write_text(SEED_CARD + "the owner's note\n")
+    asked = _ask(repo, "drop_seed", "f11")
+    _apply(repo)
+    assert str(_request(repo, asked)[1]).startswith("GitError: ")
+    assert doc.read_text().endswith("the owner's note\n")
+    assert git(repo, "rev-parse", "HEAD") == head
+    assert _card_state(repo, "f11-test") == "idea"
+
+
 def test_a_drop_waits_for_main(repo):
     _seeded(repo)
     git(repo, "checkout", "-q", "-b", "elsewhere")
