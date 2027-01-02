@@ -29,3 +29,10 @@ When a project's data folder holds several database files and `[run] db` is unse
 - `[run] db` still wins over the code.
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

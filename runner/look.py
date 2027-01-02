@@ -32,6 +32,7 @@ from pathlib import Path
 
 from factory_dashboard.queries import connect  # the dashboard's read-only open
 from runner import config, stacks
+from runner.gitops import Git
 
 COMMAND = "softfield look"  # the prefix in a planner's and a review's tool list, no other's
 MAX_ROWS = 200
@@ -142,9 +143,54 @@ def _file_itself(path: Path) -> None:
             )
 
 
-def app_database(repo: Path) -> Path:
+# Where a database's name says nothing of what the app opens: notes, and lists of files to leave
+_NOT_CODE = (
+    ":(exclude)*.md",
+    *(f":(exclude,glob)**/{name}/**" for name in (".softfield", "docs")),
+    *(f":(exclude,glob)**/{name}" for name in (".gitignore", ".dockerignore")),
+)
+_MAX_NAMING = 3  # files listed as naming the database read; the rest are counted
+
+
+def _naming(repo: Path, name: str) -> list[str]:
+    """The code and config files at ``repo``'s main that hold ``name`` as a whole file name, not
+    as a part of a longer one (``myapp.db`` doesn't name ``app.db``). None without a main."""
+    if "\n" in name:  # git would read it as two patterns
+        return []
+    word = re.sub(r"([.\[\](){}*+?^$|\\])", r"\\\1", name)
+    pattern = rf"(^|[^[:alnum:]_.-]){word}($|[^[:alnum:]_.-]|\.($|[^[:alnum:]_]))"
+    git = Git(repo)
+    out = git.run(
+        *("-c", "core.quotePath=false", "grep", "-I", "-l", "-E", "-e", pattern),
+        *(git.main, "--", ".", *_NOT_CODE),
+        check=False,  # 1 when nothing matches, 128 without a main
+    )
+    return [line.removeprefix(f"{git.main}:") for line in out.splitlines()]
+
+
+def _named_by_code(repo: Path, files: list[Path]) -> tuple[Path, str]:
+    """The one file of several the app's own code names, and the line saying so; the refusal
+    when it names none or more than one (F346 D1, D3)."""
+    naming = {path: where for path in files if (where := _naming(repo, path.name))}
+    names = _one_line(", ".join(p.name for p in files))
+    if len(naming) != 1:
+        said = f"; the code names {_one_line(', '.join(p.name for p in naming))}" if naming else ""
+        raise LookError(
+            f"several databases in {files[0].parent}: {names}; name one with [run] db in "
+            f"{config.PROJECT_TOML}{said}"
+        )
+    [(db, where)] = naming.items()
+    shown = ", ".join(where[:_MAX_NAMING])
+    if len(where) > _MAX_NAMING:
+        shown += f" and {len(where) - _MAX_NAMING} more"
+    others = ", ".join(p.name for p in files if p != db)
+    return db, _one_line(f"(read {db.name}, named in {shown}; also in the data folder: {others})")
+
+
+def app_database(repo: Path) -> tuple[Path, str]:
     """The SQLite file of the app the Projects page runs for ``repo``: ``[run] db`` in its data
-    folder, else the only database file directly there. Never a guess."""
+    folder, else the only database file directly there, else the one its code names. Never a
+    guess. With it, the line a look ends with when the code chose, else ``""``."""
     stack = stacks.stack_for(repo)
     run = config.project_run(repo)
     if stack is None or run is None:
@@ -165,20 +211,15 @@ def app_database(repo: Path) -> Path:
         _file_itself(named)
         if not named.is_file():
             raise LookError(f"no database file {run.db} in {folder}; found: {found}")
-        return named
+        return named, ""
     files = [p for p in there if p.name.endswith(APP_ENDINGS) and not p.is_symlink()]
     files = [p for p in files if p.is_file()]
     if not files:
         endings = ", ".join(APP_ENDINGS)
         raise LookError(f"no app database in {folder}: no {endings} file there; found: {found}")
-    if len(files) > 1:
-        names = _one_line(", ".join(p.name for p in files))
-        raise LookError(
-            f"several databases in {folder}: {names}; name one with [run] db in "
-            f"{config.PROJECT_TOML}"
-        )
-    _file_itself(files[0])
-    return files[0]
+    db, note = (files[0], "") if len(files) == 1 else _named_by_code(repo, files)
+    _file_itself(db)
+    return db, note
 
 
 def _open_in_place(db: Path) -> sqlite3.Connection | None:
@@ -221,14 +262,16 @@ def _copied(db: Path, folder: Path, query: str) -> str:
 def app_sql(repo: Path, query: str) -> str:
     """``sql``'s rows from the database of ``repo``'s app, never writing to its folder: read
     in place when SQLite can, else from a temporary copy that goes with the look."""
-    db = app_database(repo)
+    db, note = app_database(repo)
     try:
         if (conn := _open_in_place(db)) is not None:
-            return _rows(conn, query)
-        with tempfile.TemporaryDirectory() as folder:
-            return _copied(db, Path(folder), query)
+            rows = _rows(conn, query)
+        else:
+            with tempfile.TemporaryDirectory() as folder:
+                rows = _copied(db, Path(folder), query)
     except OSError as exc:
         raise LookError(f"{db} can't be read: {_one_line(exc)}") from None
+    return f"{rows}\n{note}" if note else rows
 
 
 # --- where the disk went ----------------------------------------------------------------------

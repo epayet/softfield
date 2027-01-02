@@ -639,7 +639,8 @@ def project_shots(repo: Path) -> Shots | None:
 class Run:
     """``[run]`` in ``.softfield/project.toml``: the main service of the project's Docker Compose
     stack, the page its link opens (ADR 46 item 2), and the database file of its data folder
-    ``look sql --app`` reads, when it holds several (ADR 56 item 2)."""
+    ``look sql --app`` reads, when it holds several and the code doesn't name one (ADR 56
+    item 2)."""
 
     service: str
     path: str = "/"

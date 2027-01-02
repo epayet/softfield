@@ -273,6 +273,108 @@ def test_run_db_picks_the_database_among_several(repo, data):
     assert look.app_sql(repo, "SELECT words FROM asks") == "words\nLille"
 
 
+def _commit(repo: Path, files: dict[str, str]) -> None:
+    """``files`` written and committed on the branch the repo is on."""
+    for name, words in files.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(words)
+        git(repo, "add", "-f", name)
+    git(repo, "commit", "-q", "-m", "name the database")
+
+
+def _renamed(data: Path) -> None:
+    """travel-companion's data folder: the live database and one left over from a rename."""
+    _app_db(data / "stampu.sqlite3")
+    _app_db(data / "tabi.sqlite3", "not this")
+
+
+SETTINGS = 'DATABASES = {"default": {"NAME": DATA / "stampu.sqlite3"}}\n'
+
+
+def test_the_database_the_code_names_is_read_and_the_others_are_said(repo, data):
+    _renamed(data)
+    old = "the old tabi.sqlite3\n"
+    _commit(
+        repo,
+        {
+            "config/settings.py": SETTINGS,
+            "README.md": old,
+            "web/notes.md": old,
+            ".softfield/cards/f1.md": old,
+            ".softfield/notes.txt": old,
+            "docs/setup.txt": old,
+            "web/docs/setup.txt": old,
+            ".gitignore": "tabi.sqlite3\n",
+            "web/.dockerignore": "tabi.sqlite3\n",
+        },
+    )
+    assert look.app_sql(repo, "SELECT words FROM asks") == (
+        "words\nLille\n"
+        "(read stampu.sqlite3, named in config/settings.py; "
+        "also in the data folder: tabi.sqlite3)"
+    )
+
+
+@pytest.mark.parametrize(
+    ("code", "also"),
+    [
+        ("DEBUG = True\n", ""),
+        ('OLD, NEW = "tabi.sqlite3", "stampu.sqlite3"\n', "stampu.sqlite3, tabi.sqlite3"),
+    ],
+)
+def test_code_that_names_none_or_both_is_still_refused(repo, data, code, also):
+    _renamed(data)
+    _commit(repo, {"config/settings.py": code})
+    with pytest.raises(look.LookError) as refused:
+        look.app_sql(repo, "SELECT 1")
+    line = str(refused.value)
+    assert len(line.splitlines()) == 1
+    assert line.startswith(f"several databases in {data}: stampu.sqlite3, tabi.sqlite3;")
+    said = line.partition(".softfield/project.toml")[2]
+    assert said == (f"; the code names {also}" if also else "")
+
+
+@pytest.mark.parametrize("where", ["uncommitted", "untracked", "another branch", "no main"])
+def test_a_name_that_is_not_on_main_does_not_count(repo, data, where):
+    _renamed(data)
+    if where == "uncommitted":
+        _commit(repo, {"config/settings.py": "DEBUG = True\n"})
+        (repo / "config" / "settings.py").write_text(SETTINGS)
+    elif where == "untracked":
+        (repo / "settings.py").write_text(SETTINGS)
+    elif where == "another branch":
+        git(repo, "checkout", "-q", "-b", "other")
+        _commit(repo, {"config/settings.py": SETTINGS})
+    else:
+        _commit(repo, {"config/settings.py": SETTINGS})
+        git(repo, "branch", "-m", "elsewhere")
+    with pytest.raises(look.LookError, match="several databases") as refused:
+        look.app_sql(repo, "SELECT 1")
+    assert "the code names" not in str(refused.value)
+
+
+def test_run_db_wins_over_the_code(repo, data):
+    _renamed(data)
+    _commit(repo, {"config/settings.py": SETTINGS})
+    _with_run(repo, 'db = "tabi.sqlite3"\n')
+    assert look.app_sql(repo, "SELECT words FROM asks") == "words\nnot this"
+
+
+@pytest.mark.parametrize(
+    "line",
+    ["myapp.sqlite", "my-app.sqlite", "app.sqlite3", "app.sqlite-journal", "app.sqlite.bak"],
+)
+def test_a_longer_file_name_does_not_name_a_database(repo, data, line):
+    _app_db(data / "app.sqlite", "not this")
+    _app_db(data / "live.db")
+    _commit(repo, {"settings.py": f'NAME = "{line}"\n'})
+    with pytest.raises(look.LookError, match="several databases"):
+        look.app_sql(repo, "SELECT 1")
+    _commit(repo, {"compose.yaml": "DATABASE_URL: sqlite:////data/app.sqlite.\n"})
+    assert look.app_sql(repo, "SELECT words FROM asks").startswith("words\nnot this\n")
+
+
 @pytest.mark.parametrize("name", ["../x.sqlite3", "a/x.sqlite3", "/etc/x.db", "..", "x..db", 5])
 def test_run_db_is_a_bare_file_name(repo, data, name):
     _with_run(repo, f"db = {json.dumps(name)}\n")
