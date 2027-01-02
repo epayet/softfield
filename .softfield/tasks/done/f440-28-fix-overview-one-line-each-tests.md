@@ -42,3 +42,12 @@ The picture is Proposed under "/ (Next in line and the week)" in `.softfield/car
 result: blocked
 reason: tests/factory_dashboard/test_overview.py: 4038 lines, over the limit of 4000; it needs a planned split
 ```
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 402
+gate_failures: []
+tokens: 7156
+```

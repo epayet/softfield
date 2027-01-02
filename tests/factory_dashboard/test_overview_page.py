@@ -13,17 +13,16 @@ from fastapi.testclient import TestClient
 
 from factory_dashboard.queue import NO_PLAN
 from runner import metrics
-from tests.factory_dashboard.conftest import NOW, OTHER, PROJECT
+from tests.factory_dashboard.conftest import NOW, OTHER, PROJECT, open_page
 from tests.factory_dashboard.test_overview import (
-    ORIGIN,
     _live_facts,
     _plan,
     _status,
-    open_overview,
     planning_tab,
     section,
     section_raw,
 )
+from tests.layout import PHONE
 
 # --- F228-02: one floor per request -------------------------------------------------------
 
@@ -690,12 +689,15 @@ def test_an_early_ticket_shows_its_card_name_on_the_overview_queue(serve, db_pat
     assert "F1" in queue_section
 
 
-def open_queue(page, db_path: Path, *rows: tuple[str, str, str | None, str | None]) -> None:
-    """The Overview at phone width, its plan one ticket per (ticket, goal, card, early_for)."""
-    from factory_dashboard.app import create_app
-    from factory_dashboard.web import get_now
+def open_queue(
+    page,
+    client: TestClient,
+    db_path: Path,
+    *rows: tuple[str, str, str | None, str | None],
+    size: dict[str, int] = PHONE,
+) -> None:
+    """The Overview at ``size``, its plan one ticket per (ticket, goal, card, early_for)."""
     from runner.dispatch import FactoryPlan, PlanLine
-    from tests.layout import PHONE
 
     belt = tuple(
         PlanLine(PROJECT, "ticket", t, goal, "lead", "go", None, "goes", card, early_for=early)
@@ -706,16 +708,15 @@ def open_queue(page, db_path: Path, *rows: tuple[str, str, str | None, str | Non
         metrics.store_queue_plan(conn, FactoryPlan(NOW, 0, "Over pace.", (), belt))
     finally:
         conn.close()
-    app = create_app(db_path, PROJECT)
-    app.dependency_overrides[get_now] = lambda: NOW
-    page.set_viewport_size(PHONE)
-    open_overview(page, TestClient(app, base_url=ORIGIN))
+    page.set_viewport_size(size)
+    open_page(page, client, "/")
 
 
-def test_a_queue_goal_is_one_cut_line_as_wide_as_its_first_line(page, db_path):
+@pytest.mark.parametrize("size", [PHONE, {"width": 1200, "height": 800}], ids=["390", "1200"])
+def test_a_queue_goal_is_one_cut_line_as_wide_as_its_first_line(
+    page, serve, db_path, size: dict[str, int]
+):
     """f440-39: measured on a waiting row and on the row at work."""
-    from tests.layout import PHONE
-
     conn = metrics.open_db(db_path)
     try:
         project = metrics.upsert_project(conn, PROJECT)
@@ -739,11 +740,13 @@ def test_a_queue_goal_is_one_cut_line_as_wide_as_its_first_line(page, db_path):
     long = "g" * 300
     open_queue(
         page,
+        serve(live=False),
         db_path,
         ("f1-01", long, "f1", None),
         ("f1-02", long, "f1", None),
         ("f1-03", "g" * 60, "f1", None),
         ("f1-04", "", "f1", None),
+        size=size,
     )
     rows = page.locator("#queue .belt li")
     assert "at-work" in rows.nth(0).get_attribute("class")
@@ -757,15 +760,17 @@ def test_a_queue_goal_is_one_cut_line_as_wide_as_its_first_line(page, db_path):
         assert goal.evaluate("el => el.scrollWidth > el.clientWidth")
         assert goal.evaluate("el => getComputedStyle(el).textOverflow") == "ellipsis"
         assert goal.get_attribute("title") == long
-    assert rows.nth(1).bounding_box()["height"] == rows.nth(2).bounding_box()["height"]
     assert rows.nth(3).locator(".goal").count() == 0
-    assert page.evaluate("document.documentElement.scrollWidth") <= PHONE["width"]
+    if size == PHONE:
+        assert rows.nth(1).bounding_box()["height"] == rows.nth(2).bounding_box()["height"]
+        assert page.evaluate("document.documentElement.scrollWidth") <= PHONE["width"]
 
 
-def test_an_early_queue_row_names_its_card_only_when_it_has_one(page, db_path):
+def test_an_early_queue_row_names_its_card_only_when_it_has_one(page, serve, db_path):
     """f440-39: read from each row, not from the whole page."""
     open_queue(
         page,
+        serve(live=False),
         db_path,
         ("f1-01", "A goal.", None, "f1-09"),
         ("f1-02", "A goal.", "f1", "f1-09"),

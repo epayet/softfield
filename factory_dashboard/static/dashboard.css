@@ -351,7 +351,7 @@ h1 { font: 700 20px/1.2 var(--display); letter-spacing: .03em; margin: 0; text-w
 .belt .goal {
   display: block; margin: 2px 0 0; font-size: 13px; color: var(--ink-2);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  grid-column: 2; grid-row: 2; width: 100%; min-width: 0; }
+  grid-column: 2; grid-row: 2; width: 100%; max-width: none; min-width: 0; }
 
 .scroll { overflow-x: auto; }
 table { border-collapse: collapse; width: 100%; font-size: 13px; }

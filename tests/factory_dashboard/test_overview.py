@@ -634,9 +634,10 @@ def test_a_running_job_with_no_tokens_says_no_tokens_reported_yet(client, db_pat
         metrics.update_running_job(conn, job, tokens_in=0, tokens_cached=0, steps=3)
     finally:
         conn.close()
-    now = section(client.get("/").text, "now")
-    assert "–" in now
-    assert "0 tokens" not in now
+    html = client.get("/").text
+    readout = '<div class="readout"><span class="dash">–</span><span>Read · 3 turns</span></div>'
+    assert readout in section_raw(html, "now")
+    assert "0 tokens" not in section(html, "now")
 
 
 def test_now_holds_what_works_and_no_terminal_command(client):
