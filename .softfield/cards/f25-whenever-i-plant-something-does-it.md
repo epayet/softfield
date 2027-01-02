@@ -1,6 +1,7 @@
 # Milestone F25: whenever i plant something, does it check the current state of things in case the seed is not relevant anymore?
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f25-whenever-i-plant-something-does-it-start`. Report: [`.softfield/reviews/f25-whenever-i-plant-something-does-it.md`](../reviews/f25-whenever-i-plant-something-does-it.md).
 > Planted by the owner on 2026-10-07.
 
 ## Notes

@@ -1,6 +1,6 @@
 # Review: F25, The lead checks a planted idea is still needed before it answers
 
-- **Status:** reviewed on 2027-01-02, waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2027-01-02.
 
 ## Sign-off sheet
 
