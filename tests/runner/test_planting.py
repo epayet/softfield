@@ -668,8 +668,8 @@ def test_a_clean_up_card_says_the_review_its_first_line_came_from(repo):
 
 ONE = "Simpler: in `a.py`, drop one helper. From M50's review."
 TWO = "Simpler: in `b.py`, merge two loops. From M50's review."
-THREE = "Simpler: in `c.py`, share one fixture. From M51's review."
-FOUR = "Simpler: in `d.py`, drop a branch. From M52's review."
+FIFTH = "Simpler: in `c.py`, share one fixture. From M51's review."
+SIXTH = "Simpler: in `d.py`, drop a branch. From M52's review."
 CLEAN_UPS = ".softfield/cards/f1-clean-ups-from-reviews.md"
 CLEAN_UPS_2 = ".softfield/cards/f2-clean-ups-from-reviews-2.md"
 
@@ -679,6 +679,12 @@ def _simpler(repo: Path, text: str, **more: object) -> object:
     asked = _ask(repo, "plant", None, json.dumps({"text": text, "area": "factory", **more}))
     _apply(repo)
     return _request(repo, asked)[1]
+
+
+def _fill(repo: Path, **more: object) -> list[object]:
+    """Lines one to four, which leave the clean-up card one short of full; their results."""
+    others = [f"Simpler: in `{n}.py`, drop one. From M50's review." for n in (3, 4)]
+    return [_simpler(repo, line, **more) for line in (ONE, TWO, *others)]
 
 
 @pytest.mark.parametrize("more", [{}, {"ask": True}, {"build": True}])
@@ -706,27 +712,27 @@ def test_a_second_simpler_line_joins_the_card_in_a_commit_of_its_own(repo):
     assert _queued(repo) == [] and _plan_messages(repo) == []
 
 
-def test_the_third_line_sends_the_card_to_be_planned_and_built_and_the_fourth_starts_anew(repo):
+def test_the_fifth_line_sends_the_card_to_be_planned_and_built_and_the_sixth_starts_anew(repo):
     _factory(repo)
-    _simpler(repo, ONE)
-    _simpler(repo, TWO)
-    assert _simpler(repo, THREE) == f"planted {CLEAN_UPS}, queued for the lead"
+    assert _fill(repo, build=True) == [f"planted {CLEAN_UPS}"] * 4
+    assert _queued(repo) == [] and _plan_messages(repo) == []
+    assert _simpler(repo, FIFTH) == f"planted {CLEAN_UPS}, queued for the lead"
     [message] = _plan_messages(repo)
     assert message == {"text": planner.GATHERED_WORDS, "comments": {}, "build": True}
-    assert "three clean-ups" in planner.GATHERED_WORDS
+    assert f"holds {planner.GATHER} clean-ups" in planner.GATHERED_WORDS
+    assert planner.gathered((repo / CLEAN_UPS).read_text()) == planner.GATHER == 5
     [(kind, subject, _, done)] = _queued(repo)
     assert (kind, done) == ("planner", None) and str(subject).startswith("f1#")
-    assert _simpler(repo, FOUR) == f"planted {CLEAN_UPS_2}"
-    assert (repo / CLEAN_UPS_2).read_text().endswith(f"## Notes\n- {FOUR}\n")
+    assert _simpler(repo, SIXTH) == f"planted {CLEAN_UPS_2}"
+    assert (repo / CLEAN_UPS_2).read_text().endswith(f"## Notes\n- {SIXTH}\n")
     assert len(_plan_messages(repo)) == 1
 
 
 def test_a_lane_line_says_the_lane_was_left_out_until_the_card_is_sent(repo):
     _factory(repo)
     left = f"; {planting.LANE_LEFT_OUT}"
-    assert _simpler(repo, ONE, build=True, lane=True) == f"planted {CLEAN_UPS}{left}"
-    assert _simpler(repo, TWO, lane=True) == f"planted {CLEAN_UPS}{left}"
-    _simpler(repo, THREE, lane=True)
+    assert _fill(repo, build=True, lane=True) == [f"planted {CLEAN_UPS}{left}"] * 4
+    _simpler(repo, FIFTH, lane=True)
     [message] = _plan_messages(repo)
     assert message["lane"] is True and message["build"] is True
     assert _starred(repo, "f1") == NOW.isoformat()
@@ -765,8 +771,8 @@ def test_the_same_simpler_line_again_is_planted_already_and_writes_nothing(repo,
     _factory(repo)
     _simpler(repo, ONE)
     if sent:
-        _simpler(repo, TWO)
-        _simpler(repo, THREE)
+        _fill(repo)
+        _simpler(repo, FIFTH)
     head = git(repo, "rev-parse", "HEAD")
     messages, queued = _plan_messages(repo), _queued(repo)
     assert _simpler(repo, ONE) == f"planted already: {CLEAN_UPS}"

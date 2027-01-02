@@ -702,12 +702,12 @@ def seed_card(key: str, title: str, thoughts: str, note: str, origin: Origin | N
     return f"# Milestone {key.upper()}: {title}\n\n{header}{said}\n\n## Notes\n{notes}\n"
 
 
-# --- clean-ups: a review's `Simpler:` lines gather on one card, three at a time (F398) --------
+# --- clean-ups: a review's `Simpler:` lines gather on one card, GATHER at a time (F398) -------
 
-GATHER = 3  # the lines that send a clean-up card to the lead (F398 D4)
+GATHER = 5  # the lines that send a clean-up card to the lead (F487 D1)
 CLEAN_UPS = "Clean-ups from reviews"
-# what the third line sends on the card's thread
-GATHERED_WORDS = "This card holds three clean-ups from reviews: plan and build them together."
+# what the line that fills a card sends on its thread
+GATHERED_WORDS = f"This card holds {GATHER} clean-ups from reviews: plan and build them together."
 _SIMPLER = "Simpler:"
 _GATHERED_RE = re.compile(rf"^- {_SIMPLER}", re.MULTILINE)
 _NOTES_RE = re.compile(r"^## Notes[ \t]*\n.*?(?=^## |\Z)", re.MULTILINE | re.DOTALL)

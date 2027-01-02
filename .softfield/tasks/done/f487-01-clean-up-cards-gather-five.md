@@ -27,3 +27,10 @@ A "Clean-ups from reviews" card gathers five `Simpler:` lines, not three, before
 - the message a full card sends says how many lines it holds, taken from `GATHER`
 - the listed `tests:` pass, and fail without the change
 - all gates pass
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
