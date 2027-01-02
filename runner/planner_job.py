@@ -224,7 +224,7 @@ def _auto_merge(s: Session, reply: planner.Reply, thread: str) -> planner.Reply:
                 what = str(proposal.get("title") or proposal.get("id") or "a merge")
                 why.append((f"The runner didn't apply {what}", refused))
         proposals.append(proposal)
-    if why and reply.points:  # F41 D2: the text folds under the points, so this is one too
+    if why and reply.points:  # F207 D2: the text is the lead's short summary, so this is a point
         said = tuple(
             {
                 "n": len(reply.points) + i,

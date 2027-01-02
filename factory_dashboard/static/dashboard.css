@@ -1072,6 +1072,7 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 :is(.thread-page, .proposal-page) .in-short::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: var(--stripe); }
 :is(.thread-page, .proposal-page) .in-short > b { font: 700 12px var(--display); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); }
 :is(.thread-page, .proposal-page) .in-short > p { margin: 0; font-size: 16px; line-height: 1.45; color: var(--fg); }
+.lead-message .in-short > p { white-space: pre-line; }  /* the lead's own line breaks, as .said keeps them */
 
 /* The planning room on a phone (f6-10): deck.js shows one point of each .deck at a time; its
    .deck-nav above it (F306) holds "Point N of M", a dot per point (marked where there's a

@@ -803,6 +803,9 @@ def test_bootstrap_has_the_projects_page_section_and_the_stack_step():
     assert "No chat." in page and "one line of why" in page
     assert '"A new project" and of "Both" but the review in the chat' in page
     assert ".softfield/adr/00-initial.md" in page and "Reviewing an ADR with the owner" in page
+    # F207: its reply and its ADR open with In short too, as the planner's do
+    assert "at most three short sentences and under 300 characters" in page
+    assert "the proposal's `tldr`, one or two short sentences" in page and '"tldr": "…"' in page
     assert "M1" not in page and "m1-first-version" not in page
     assert "Keep `series`" in page and "<series>1-first-version.md" in page
     assert (

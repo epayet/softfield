@@ -1702,6 +1702,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the ticket named the four tests that pinned the old fold, and only those changed. Its phone-width line already had a passing test, which drew none of the sections the card uncovers, so nobody extended it.
 - **Decisions affected:** F65 D3: the rest of the review is no longer in a fold.
 
+### F207 (2027-01-02): every lead reply and proposal review opens with In short ([review](../reviews/f207-i-want-a-tl-dr-of.md))
+
+- **Q1:** two tickets. The pages (difficulty 3) failed all three local Qwen attempts, one of them a timeout, and Opus finished them on the branch; the prompt (lead, difficulty 2) was done by Sonnet at the first attempt. No checkpoint. Review round 1: both plates were right; four should-fix points and a nit, all fixed by the review. Score 7.
+- **Q5:** see the review's numbers.
+- **Anything else:** the two tickets didn't depend on each other, so the pages merged on 10 November and the prompt that fills them on 2 January. The plan named the planning prompt only, and the setup of a new project, which writes the same kind of reply, was left out.
+- **Decisions affected:** F41 D2: a text of up to 400 characters is open above the points, no longer folded.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

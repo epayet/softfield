@@ -2506,6 +2506,21 @@ def test_a_key_point_on_a_proposal_links_cards_and_tickets_and_names_what_the_le
     assert said_text.endswith(f"{_ADR_NAMED} says.")
 
 
+def test_a_proposals_in_short_links_and_names_as_its_key_points_do(
+    planning, db_path, serve, checkout
+):
+    """F207 D5 and F37 D3: a bare card number in the ``tldr`` is a link with its title; any
+    markup in it shows as text."""
+    _proposal_with_numbers(db_path, planning, checkout)
+    plan = {**_REVIEW_PLAN, "tldr": f"{_NUMBERS_TEXT} <b>Risk</b>"}
+    _write(db_path, lambda conn: _review(conn, planning, "f6", plan))
+    html = _review_page(serve(), "/planning/f6/proposals/plan")
+    plate = html.split('<div class="in-short">', 1)[1].split("</div>", 1)[0]
+    for named in (_F42_LINK, _F15_LINK, _F50_LINK, _TICKET_LINK, _SHORT_LINK, _ADR_NAMED):
+        assert named in plate, named
+    assert "&lt;b&gt;Risk&lt;/b&gt;" in plate
+
+
 def test_a_key_point_with_neither_card_nor_ticket_shows_as_plain_text(planning, db_path, serve):
     """A key point whose title and text mention nothing the page can link stays as plain text."""
     plan = {

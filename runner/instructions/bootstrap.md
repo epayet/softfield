@@ -164,7 +164,11 @@ rules for this session above hold, but for the chat:
    `proposals` entry of kind `adr` for ADR 00, `path` `.softfield/adr/00-initial.md`, whose
    `key_points` are ADR 00 as `runner/instructions/author/owner.md` says ("Reviewing an ADR with
    the owner"): what the project is, what it's built with, how it is tested and run, what's
-   protected and why, what stays out, one line each.
+   protected and why, what stays out, one line each. The owner reads two summaries first: the text
+   before the block, at most three short sentences and under 300 characters, on what is set up and
+   what you need from them (each `question` point by its number), with nothing else outside the
+   block; and the proposal's `tldr`, one or two short sentences on what approving it does and its
+   main cost or risk.
 7. **Ask only what you truly can't decide**, as a point whose `outcome` is `question`, with your
    recommendation and the alternatives. Everything else counts as agreed when they approve.
 8. **Say what approving does,** in your last point: the runner checks the project, adds it to the
@@ -176,7 +180,7 @@ rules for this session above hold, but for the chat:
 {"points": [{"n": 1, "title": "…", "answer": "…", "action": "…", "outcome": "info" | "question",
     "proposal": "adr-00" (when it leads to ADR 00)}],
   "proposals": [{"id": "adr-00", "kind": "adr", "title": "ADR 00: Initial decisions",
-    "path": ".softfield/adr/00-initial.md",
+    "path": ".softfield/adr/00-initial.md", "tldr": "…",
     "key_points": [{"n": 1, "title": "…", "text": "…", "flag": false}]}]}
 ```
 

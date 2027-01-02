@@ -1129,7 +1129,7 @@ def test_a_merge_the_runner_cant_apply_waits_for_the_owner(repo, fake_model, mon
     assert (repo / ".softfield" / "cards" / "f12-queue-once.md").is_file()
     [reply] = [m for m in _messages(repo) if m["author"] == "lead"]
     assert json.loads(str(reply["proposals"])) == [MERGE_F12]
-    # F41 D2: the text folds under the points, so the runner's word is a point, not text
+    # F207 D2: the text is the lead's short summary, so the runner's word is a point, not text
     *_, said = json.loads(str(reply["points"]))
     assert said["n"] == len(POINTS) + 1 and said["title"].startswith("The runner didn't apply")
     assert "F12 has tickets" in said["answer"] and "waits for your Approve" in said["action"]

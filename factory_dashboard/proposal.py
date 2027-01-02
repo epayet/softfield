@@ -228,6 +228,7 @@ def proposal_review(
             ),
             "thread": thread,
             "proposal": proposal,
+            "tldr": _text_with_links(str(proposal.get("tldr") or ""), q, names),
             "kind": kind,
             "color": _KIND_COLOR.get(kind, "--ink-2"),
             "key_points": points,

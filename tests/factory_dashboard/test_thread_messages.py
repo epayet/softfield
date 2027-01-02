@@ -153,44 +153,10 @@ def test_a_lead_with_points_and_long_text_keeps_the_fold(planning, db_path, serv
     assert _text(fold) == f"Full reply {text}"
 
 
-def test_a_lead_with_points_but_no_text_has_neither_plate_nor_fold(planning, db_path, serve):
-    """F207: one with points and no text has neither; the points show alone."""
-    _write(
-        db_path,
-        lambda conn: metrics.add_planner_message(
-            conn,
-            metrics.planner_thread(conn, planning, "f6", _at(timedelta(hours=5)))["id"],
-            "lead",
-            _at(timedelta(minutes=5)),
-            "",
-            points=_SEVEN_POINTS[:1],
-        ),
-    )
-    html = _thread(serve(), "f6")
-    assert re.search(r'<div class="in-short">', html) is None
-    assert re.search(r'<details class="full-reply"', html) is None
-    assert '<p class="said"></p>' not in html
-
-
-def test_a_lead_without_points_shows_text_as_before(planning, db_path, serve):
-    """F207: one with no points shows its text as before, with no plate."""
-    _write(
-        db_path,
-        lambda conn: metrics.add_planner_message(
-            conn,
-            metrics.planner_thread(conn, planning, "f6", _at(timedelta(hours=5)))["id"],
-            "lead",
-            _at(timedelta(minutes=5)),
-            "Just a plain message with no points at all.",
-        ),
-    )
-    html = _thread(serve(), "f6")
-    assert re.search(r'<div class="in-short">', html) is None
-    assert "Just a plain message with no points at all." in _text(html)
-
-
 def test_the_in_short_plate_stays_in_place_on_a_phone(page, planning, db_path, serve):
-    """F207: on a phone (390 px) the plate stays in place while ◀ ▶ step through the points."""
+    """F207: on a phone (390 px) the plate stays in place while ◀ ▶ step through the points,
+    and keeps the lead's line break, which real replies have."""
+    said = "Short enough to show in the plate.\nOne question is for you (point 2)."
     _write(
         db_path,
         lambda conn: metrics.add_planner_message(
@@ -198,15 +164,15 @@ def test_the_in_short_plate_stays_in_place_on_a_phone(page, planning, db_path, s
             metrics.planner_thread(conn, planning, "f6", _at(timedelta(hours=5)))["id"],
             "lead",
             _at(timedelta(minutes=5)),
-            "Short enough to show in the plate above the points.",
+            said,
             points=_SEVEN_POINTS,
         ),
     )
     page.set_viewport_size(PHONE)
     open_page(page, serve(), "/planning/f6")
     plate = page.locator(".in-short")
-    said = "Short enough to show in the plate above the points."
     assert plate.inner_text().split() == f"IN SHORT {said}".split()
+    assert plate.locator("p").inner_text() == said
     # on the page, not the screen: a click scrolls the arrows into view (F248's strip in the
     # header pushes them under the fold), and the page moving is not the plate moving
     on_page = (

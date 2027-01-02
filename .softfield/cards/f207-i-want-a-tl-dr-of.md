@@ -27,6 +27,12 @@ Mock-up: `.softfield/cards/f207-mockup/in-short.html`.
 - **D7 The points stay open.** They carry what counts as agreed when the owner sends, so a fold would hide what they agree to. A phone already shows them one at a time.
 - **D8 What doesn't change:** the points and key points, comments, the deck, the desk's rows, notifications.
 
+## Before and after
+- `/planning/f207`
+- `/planning/f207/proposals/f207-plan`
+
+F207's own plan is the one proposal written with a summary before this card was built, so it is the only review that shows the plate until the lead writes the next one.
+
 ## Tickets
 | # | Ticket | Who | Diff. | After | What |
 |---|--------|-----|-------|-------|------|

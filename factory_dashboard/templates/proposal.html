@@ -18,11 +18,12 @@
       {% include "_partials/card_steps.html" %}
     </header>
 
-    {# F207 D5: a proposal's tldr, open under the header, above a mock-up's frame; none, no plate #}
-    {% if proposal.tldr %}
+    {# F207 D5: a proposal's tldr, open under the header, above a mock-up's frame; none, no plate.
+       Linked HTML, as the key points are (F37 D3) #}
+    {% if tldr %}
     <div class="in-short">
       <b>In short</b>
-      <p>{{ proposal.tldr }}</p>
+      <p>{{ tldr | safe }}</p>
     </div>
     {% endif %}
 
