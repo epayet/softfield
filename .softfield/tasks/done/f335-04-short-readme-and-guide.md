@@ -30,3 +30,10 @@ Make `README.md` one short page with "Highlights", and move everything a reader 
 - every link in the three files, its `#part` included, leads to a file and a heading that exist
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
