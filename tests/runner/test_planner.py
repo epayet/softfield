@@ -115,6 +115,7 @@ def test_a_mockup_the_reply_did_not_list_is_listed_by_the_runner():
     assert (mockup["kind"], mockup["path"], mockup["id"]) == ("mockup", PAGE, "a-mockup")
     assert mockup["title"] == "The board"
     assert mockup["key_points"][0]["title"] == "Listed by the runner"
+    assert "tldr" not in mockup  # nobody wrote one: the review shows no plate (F207 D5)
     assert len(listed.proposals) == 2
 
 
@@ -143,6 +144,22 @@ def test_two_cards_mockups_of_one_name_get_two_ids():
 def test_only_mockup_pages_are_listed(path):
     reply = planner.parse_reply(_reply({"points": POINTS}))
     assert planner.with_mockups(reply, {path: "x"}).proposals == ()
+
+
+@pytest.mark.parametrize("extra", [{"tldr": "Adds a queue. Costs a table."}, {"tldr": None}, {}])
+def test_a_proposals_tldr_is_kept_and_one_without_reads_as_before(extra):
+    """F207 D3: the owner reads it first on the proposal's review."""
+    proposal = {**PROPOSAL, **extra}
+    reply = planner.parse_reply(_reply({"points": POINTS, "proposals": [proposal]}))
+    assert reply.note is None and reply.proposals == (proposal,)
+
+
+@pytest.mark.parametrize("tldr", [3, False, ["Adds a queue."], {"text": "x"}])
+def test_a_tldr_that_isnt_text_leaves_the_block_unread(tldr):
+    proposal = {**PLAN, "tldr": tldr}
+    reply = planner.parse_reply(_reply({"points": POINTS, "proposals": [proposal]}))
+    assert reply.proposals == () and reply.points == ()
+    assert reply.note is not None and "proposal plan-9's tldr is not text" in reply.note
 
 
 def test_a_reply_without_proposals_has_none():
@@ -1015,10 +1032,10 @@ def test_a_cards_prompt_says_what_a_replan_may_change_and_never_suggests_a_pause
 
 @pytest.mark.parametrize("thread", ["f7", "general"])
 def test_the_prompt_puts_everything_in_the_points_and_no_empty_checks(thread):
-    """F41 D1: the text before the block is at most two short lines; answers, risks,
-    questions and asks are points; no point reports a check that found nothing (F44)."""
+    """F41 D1: answers, risks, questions and asks are points, the text before the block only
+    sums them up (F207 D2); no point reports a check that found nothing (F44)."""
     text = planner.prompt(thread, "Anything?", {})
-    assert "at most two short lines" in text and "every answer, risk, question and ask" in text
+    assert "every answer, risk, question and ask" in text
     assert "Don't write them out in the text too" in text
     assert "No point reports that a check found nothing" in text
     assert "propose a `merge`" in text  # a repeat found still is one

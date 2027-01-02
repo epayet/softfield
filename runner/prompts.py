@@ -722,8 +722,11 @@ How to answer:
 - The points in the `json` block carry everything (F41): every answer, risk, question and \
 ask (a choice) is a point, in plain words, each with a title, an answer and a \
 suggested action (a ticket, an ADR item, the roadmap, nothing). Don't write them out in the \
-text too: before the block, at most two short lines on what this reply does, or nothing. \
-Every point of yours they didn't comment on counts as agreed.
+text too. Every point of yours they didn't comment on counts as agreed.
+- They read this first: the text before the block is a summary of at most three short \
+sentences, under 300 characters: what you found or recommend, and what you need from them, \
+naming each `question` point by its number. Write nothing else outside the block. On a reply \
+of one point, write no summary: the point says it all.
 - A plan that adds a mechanism (a module, a table, a setting, a job kind, a page) names in its \
 Decisions what it builds on and what it makes removable; a removal is a ticket in the same \
 plan (ADR 52 item 5).
@@ -754,6 +757,8 @@ question between options is a `choice`, with 2 to 4 `options`, each a short `lab
 `text`, and your recommendation as `pick`, its index in that list counted from 0; no other \
 kind has `options` or `pick`. In plain words: never put a decision or ticket number ("D2", \
 "f31-03") in a key point, as its title or in place of words; say what changes.
+- Give each proposal a `tldr`, which they read first on its review: one or two short sentences \
+on what approving it does and its main cost or risk; on a `mockup`, what the picture shows.
 - A `question` point that asks them to pick between options carries `options`, 2 to 4, each a \
 short `label` and its `text`, and your recommendation as `pick`, its index in that list counted \
 from 0. Don't repeat the options in its `answer` or `action`. A question with no list of answers \
@@ -792,6 +797,7 @@ in this block, that proposal's id as `proposal`:
     "options": [{{"label": "…", "text": "…"}}, {{"label": "…", "text": "…"}}], "pick": 0}}],
   "proposals": [{{"id": "…", "kind": "adr" | "mockup" | "plan" | "seed" | "replan" | "merge",
     "title": "…", "path": "docs/…" | null, "into": "f10", "summary": "…" (a merge only),
+    "tldr": "…",
     "key_points": [{{"n": 1, "title": "…", "text": "…", "flag": false,
       "kind": "info" | "attention" | "choice"}},
       {{"n": 2, "title": "…", "text": "…", "flag": false, "kind": "choice",

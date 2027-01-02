@@ -24,3 +24,10 @@ Read D1, D2 and D3 in `.softfield/cards/f207-i-want-a-tl-dr-of.md`. The rule to 
 - `parse_reply` keeps a proposal's `tldr`; a proposal without one, or with null, reads as before; one that is neither text nor null makes the block unread, with a note naming the proposal
 - a proposal listed by the runner for a mock-up nobody listed still reads, with no `tldr`
 - the listed `tests:` pass, and fail without the change
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

@@ -878,7 +878,7 @@ def test_the_lead_prompts_no_longer_point_at_lead_md_or_owner_md(role):
 
 @pytest.mark.parametrize("text", [prompts.PLANNER, prompts.PLANNER_GENERAL])
 def test_both_planner_prompts_ask_for_outcomes_short_prose_and_named_cards(text):
-    """F31 D4 and D6: each point says what it leads to; two lines of prose at most; a card
+    """F31 D4 and D6: each point says what it leads to; a short summary is all the prose; a card
     goes by its title; a bare "agreed" gets one point, not a round of answers."""
     block = text.split("```json", 1)[1]
     assert '"outcome"' in block and '"proposal"' in block
@@ -886,11 +886,39 @@ def test_both_planner_prompts_ask_for_outcomes_short_prose_and_named_cards(text)
     for outcome in ("info", "ticket", "adr", "mockup", "roadmap", "merge", "question"):
         assert f"`{outcome}`" in rule
     assert "`proposal`" in rule and "in this block" in rule
-    assert "at most two short lines" in text
+    assert "at most two short lines" not in text
     assert "F22, Archive at the bottom" in text and "never a bare number" in text
     assert '"agreed" or "go"' in text and "nothing new" in text
     assert "one point" in text and "waits for their Approve" in text
     assert text.index("How to answer") < text.index('"agreed" or "go"') < text.index("```json")
+
+
+@pytest.mark.parametrize(
+    "text", [prompts.PLANNER, prompts.PLANNER_GENERAL], ids=["card", "general"]
+)
+def test_both_planner_prompts_ask_for_a_short_summary_before_the_block(text):
+    """F207 D2: what the lead found and needs, in three sentences, and nothing else outside."""
+    rules = " ".join(text.split("```json", 1)[0].split())
+    assert "the text before the block is a summary" in rules
+    assert "at most three short sentences, under 300 characters" in rules
+    assert "what you found or recommend, and what you need from them" in rules
+    assert "naming each `question` point by its number" in rules
+    assert "Write nothing else outside the block" in rules
+    assert "On a reply of one point, write no summary" in rules
+
+
+@pytest.mark.parametrize(
+    "text", [prompts.PLANNER, prompts.PLANNER_GENERAL], ids=["card", "general"]
+)
+def test_both_planner_prompts_ask_for_a_tldr_on_each_proposal(text):
+    """F207 D3: the block's example holds it, and the rules say what goes in it."""
+    rendered = text.format(thread="F1", card="f1", comments="", text="x", threads="none")
+    rules, block = rendered.split("```json", 1)
+    assert '"tldr": "…"' in block[block.index('"proposals"') : block.index('"key_points"')]
+    said = " ".join(rules.split())
+    assert "Give each proposal a `tldr`" in said
+    assert "one or two short sentences on what approving it does and its main cost or risk" in said
+    assert "on a `mockup`, what the picture shows" in said
 
 
 @pytest.mark.parametrize(

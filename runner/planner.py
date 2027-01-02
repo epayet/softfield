@@ -1405,6 +1405,8 @@ def _proposal(proposal: object, known: Collection[str]) -> dict[str, Any]:
         )
     if not isinstance(proposal.get("path"), str | None):
         raise PlannerError(f"proposal {name}'s path is not text")
+    if not isinstance(proposal.get("tldr"), str | None):  # F207 D3
+        raise PlannerError(f"proposal {name}'s tldr is not text")
     key_points = proposal.get("key_points")
     if not isinstance(key_points, list):
         raise PlannerError(f"proposal {name} has no list of key_points")
