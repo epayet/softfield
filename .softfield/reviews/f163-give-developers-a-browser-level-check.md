@@ -1,6 +1,6 @@
 # Review: F163, the checkpoint and the tickets ask about the second request to an htmx part
 
-- **Status:** reviewed on 2027-01-02, waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2027-01-02.
 
 ## Sign-off sheet
 

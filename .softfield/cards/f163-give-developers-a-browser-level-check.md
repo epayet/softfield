@@ -1,6 +1,7 @@
 # Milestone F163: A browser check for htmx parts: swap, then post again
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f163-give-developers-a-browser-level-check-start`. Report: [`.softfield/reviews/f163-give-developers-a-browser-level-check.md`](../reviews/f163-give-developers-a-browser-level-check.md).
 > Planted by the owner on 2026-10-21.
 
 ## Notes
