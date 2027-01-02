@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F489 mock-up: the 200 latest, and a link to the rest</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark */
+  :root {
+    color-scheme: dark;
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47; --hatch: #1d232b;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --accent: #ffc48a; --good: #5fd17a; --a1: #7aa7ff;
+    --critical: #ec5458; --opus: #ff9640; --qwen: #8ccf62;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  /* ---- the mock-up's own frame ---- */
+  .top h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  .lede { color: var(--ink-2); max-width: 760px; margin: 0 0 8px; }
+  .switch { display: inline-flex; margin: 8px 0 14px; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; padding: 10px 18px; min-height: 44px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .version > h2 { display: none; font: 700 16px var(--display); letter-spacing: .08em; text-transform: uppercase; margin: 0 0 10px; }
+  .version[hidden] { display: none; }
+  .which { font: 600 11px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); margin: 26px 0 6px; }
+  .which:first-of-type { margin-top: 0; }
+  .new { outline: 1px dashed var(--good); outline-offset: 2px; }
+  .mark { display: block; margin: 8px 0 0; font: 12px/1.4 var(--mono); color: var(--good); }
+  .gap td { text-align: center; color: var(--muted); font: 12px var(--mono); background: var(--hatch); }
+  @media (min-width: 1100px) {
+    .switch { display: none; }
+    .both { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 28px; }
+    .version, .version[hidden] { display: block; min-width: 0; }
+    .version > h2 { display: block; }
+  }
+
+  /* ---- copied from dashboard.css ---- */
+  .page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .page-plate { position: relative; display: flex; flex-wrap: wrap; align-items: stretch; padding-left: 14px;
+    background: var(--plate) repeating-linear-gradient(135deg, transparent 0 10px, var(--hatch) 10px 12px);
+    border: 1px solid var(--rule); clip-path: var(--notch); }
+  .page-plate::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 14px; background: var(--stripe); }
+  .page-plate h3 { flex: 1 1 auto; align-self: center; min-width: 0; margin: 0; padding: 12px 16px;
+    font: 700 28px/1.1 var(--display); letter-spacing: .06em; text-transform: uppercase; }
+  .page-plate > :is(div, a) { display: flex; flex-direction: column; justify-content: center; padding: 6px 16px;
+    border-left: 1px solid var(--rule); background: var(--bay); color: var(--fg); }
+  .page-plate > :is(div, a) b { font: 600 20px/1.1 var(--display); font-variant-numeric: tabular-nums; }
+  .page-plate > :is(div, a) span { font: 600 10.5px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .page-plate > a span { color: var(--accent); }
+  .page-plate > a.new { outline-offset: -4px; }
+  @media (max-width: 480px) {
+    .page-plate h3 { font-size: 20px; padding: 10px; }
+    .page-plate > :is(div, a) { padding: 4px 10px; }
+    .page-plate > :is(div, a) b { font-size: 16px; }
+    .page-plate > :is(div, a) span { font-size: 9.5px; letter-spacing: .04em; }
+  }
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; min-width: 0; position: relative; }
+  .panel::before, .panel::after { content: ""; position: absolute; width: 10px; height: 10px; border: 0 solid var(--ink-2); }
+  .panel::before { top: -1px; left: -1px; border-top-width: 2px; border-left-width: 2px; }
+  .panel::after { bottom: -1px; right: -1px; border-bottom-width: 2px; border-right-width: 2px; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th { text-align: left; font: 600 11.5px var(--display); color: var(--muted); text-transform: uppercase;
+    letter-spacing: .08em; padding: 4px 8px; border-bottom: 1px solid var(--rule); white-space: nowrap; }
+  td { padding: 5px 8px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  td.id { font-family: var(--mono); font-size: 12.5px; }
+  td.time { white-space: nowrap; }
+  .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+  .sub { color: var(--ink-2); margin: 2px 0 0; }
+  .panel > p.left-out { margin-top: 8px; }
+  p.shown { margin: 8px 0 0; }
+  p.shown a { display: inline-flex; align-items: center; min-height: 44px; }
+  .pill { display: inline-flex; align-items: center; gap: 6px; font: 600 11px var(--mono); text-transform: uppercase;
+    letter-spacing: .05em; padding: 2px 8px 2px 6px; border: 1px solid var(--rule); background: var(--floor); white-space: nowrap; }
+  .pill::before { content: ""; width: 7px; height: 7px; background: var(--dot, var(--muted)); }
+  .pill.good { --dot: var(--good); } .pill.critical { --dot: var(--critical); } .pill.running { --dot: var(--a1); }
+  .proj { display: inline-flex; font: 600 11px var(--mono); letter-spacing: .04em; color: var(--ink-2);
+    background: var(--plate); border: 1px solid var(--rule); padding: 0 6px; white-space: nowrap; }
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 8px; }
+  .filters label { font: 500 12px var(--display); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+  .filters :is(input, select), .filters button { font: 13px var(--body); padding: 3px 6px; border: 1px solid var(--rule);
+    border-radius: 0; background: var(--plate); color: var(--fg); }
+  .btn { display: inline-flex; align-items: center; justify-content: center; font: 600 13px var(--display); letter-spacing: .06em;
+    text-transform: uppercase; min-height: 44px; padding: 0 16px; border: 0; background: var(--plate); color: var(--fg); }
+  .details-section { margin-top: 14px; padding: 0 14px; }
+  .details-section > summary { display: flex; align-items: center; gap: 10px; margin: 0 -14px; padding: 7px 14px; min-height: 44px;
+    background: var(--plate); cursor: pointer; font: 600 14px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+  .details-section > summary::after { content: ""; flex: 1; height: 8px; background: var(--stripe); opacity: .5; }
+  .details-section[open] > summary { margin-bottom: 10px; border-bottom: 1px solid var(--rule); }
+  .details-inner { padding-bottom: 12px; }
+</style>
+</head>
+<body>
+<div class="top">
+  <h1>The 200 latest, and a link to the rest</h1>
+  <p class="lede">Runs, Jobs and Tickets with their real rows of 2 January. A grey row stands for the rows left out of this picture. Dashed green marks what changes.</p>
+  <div class="switch" role="group" aria-label="Which version">
+    <button type="button" data-show="today" aria-pressed="false">Today</button>
+    <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+  </div>
+</div>
+
+<div class="both">
+
+<!-- Today: from runs.html, jobs.html and tickets.html -->
+<div class="version" data-version="today" hidden>
+  <h2>Today</h2>
+
+  <p class="which">Runs</p>
+  <div class="page">
+    <div class="page-plate"><h3>Runs</h3><div><b>1,483</b><span>runs with work</span></div></div>
+    <section class="panel">
+      <div class="scroll"><table>
+        <thead><tr><th>Started</th><th>Project</th><th>Command</th><th>How it went</th><th>Jobs</th><th>Minutes</th></tr></thead>
+        <tbody>
+          <tr><td class="time"><a href="#">2 Jan 07:50</a></td><td><span class="proj">softfield</span></td><td>run</td><td><span class="pill running">running</span></td><td class="num">12</td><td class="num">–</td></tr>
+          <tr><td class="time"><a href="#">2 Jan 07:50</a></td><td><span class="proj">travel-companion</span></td><td>run</td><td><span class="pill running">running</span></td><td class="num">1</td><td class="num">–</td></tr>
+          <tr><td class="time"><a href="#">2 Jan 07:36</a></td><td><span class="proj">softfield</span></td><td>run</td><td>2 merged, 0 not</td><td class="num">2</td><td class="num">13.4</td></tr>
+          <tr><td class="time"><a href="#">2 Jan 07:29</a></td><td><span class="proj">softfield</span></td><td>review f348-from-a-softfield-session-i-want</td><td>0 merged, 0 not</td><td class="num">1</td><td class="num">7.4</td></tr>
+          <tr class="gap"><td colspan="6">1,477 more rows, all on this page</td></tr>
+          <tr><td class="time"><a href="#">27 Sep 22:51</a></td><td><span class="proj">coucou</span></td><td>backfill</td><td>–</td><td class="num">2</td><td class="num">2.2</td></tr>
+          <tr><td class="time"><a href="#">27 Sep 22:44</a></td><td><span class="proj">coucou</span></td><td>backfill</td><td>–</td><td class="num">4</td><td class="num">5.7</td></tr>
+        </tbody>
+      </table></div>
+      <p class="sub left-out">2,693 runs that had nothing to do are left out · <a href="#">show them ›</a></p>
+    </section>
+  </div>
+
+  <p class="which">Jobs, the foot of the list</p>
+  <section class="panel">
+    <div class="scroll"><table>
+      <thead><tr><th>Started</th><th>Project</th><th>Ticket or card</th><th>Role</th><th>Agent</th><th>Outcome</th><th class="num">Minutes</th></tr></thead>
+      <tbody>
+        <tr class="gap"><td colspan="7">198 rows above</td></tr>
+        <tr><td class="time"><a href="#">28 Dec 07:40</a></td><td><span class="proj">softfield</span></td><td class="id"><a href="#">f457-03-job-said-on-the-ticket-page</a></td><td>developer</td><td>local-qwen3.6-35b-a3b</td><td><span class="pill good">passed</span></td><td class="num">25.5</td></tr>
+        <tr><td class="time"><a href="#">28 Dec 07:12</a></td><td><span class="proj">softfield</span></td><td class="id"><a href="#">f457-02-job-said-on-the-desk</a></td><td>developer</td><td>local-qwen3.6-35b-a3b</td><td><span class="pill good">passed</span></td><td class="num">27.0</td></tr>
+      </tbody>
+    </table></div>
+    <p class="sub">the 200 latest of 4,634</p>
+    <p class="sub left-out">553 checks that Claude is back are left out · <a href="#">show them ›</a></p>
+  </section>
+
+  <p class="which">Tickets</p>
+  <div class="page">
+    <div class="page-plate"><h3>Tickets</h3><div><b>11</b><span>set aside</span></div></div>
+    <section class="panel">
+      <div class="filters"><label>Card <input type="text" size="10"></label><label>State <select><option>any</option></select></label><button type="button">Show</button></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Ticket</th><th>Card</th><th>Kind</th><th class="num">Difficulty</th><th>State</th><th class="num">Attempts</th><th>Last worked</th><th>Merged by</th><th class="num">Lines</th></tr></thead>
+        <tbody>
+          <tr><td class="id"><a href="#">f231-04-seed-card-on-its-way</a></td><td><a href="#">F231</a></td><td>developer</td><td class="num">3</td><td>done</td><td class="num">1</td><td>70 min ago</td><td>pi-qwen4-35b-a3b</td><td class="num">85</td></tr>
+          <tr><td class="id"><a href="#">f231-03-remove-on-the-ticket-page</a></td><td><a href="#">F231</a></td><td>developer</td><td class="num">3</td><td>done</td><td class="num">1</td><td>2.2 h ago</td><td>pi-qwen4-35b-a3b</td><td class="num">160</td></tr>
+          <tr><td class="id"><a href="#">f231-02-drop-a-set-aside-ticket</a></td><td><a href="#">F231</a></td><td>lead</td><td class="num">3</td><td>done</td><td class="num">1</td><td>2.3 h ago</td><td>claude-sonnet</td><td class="num">157</td></tr>
+          <tr class="gap"><td colspan="9">1,413 more rows, all on this page</td></tr>
+          <tr><td class="id"><a href="#">f1-32-factory-review</a></td><td><a href="#">F1</a></td><td>lead</td><td class="num">7</td><td>done</td><td class="num">0</td><td>–</td><td>–</td><td class="num">–</td></tr>
+          <tr><td class="id"><a href="#">f1-30-allowance-forecast</a></td><td><a href="#">F1</a></td><td>developer</td><td class="num">5</td><td>removed</td><td class="num">0</td><td>–</td><td>–</td><td class="num">–</td></tr>
+        </tbody>
+      </table></div>
+      <details class="panel details-section">
+        <summary>Set aside · 11</summary>
+        <div class="details-inner"><div class="scroll"><table>
+          <thead><tr><th>ID</th><th>Goal</th><th>Kind</th><th>Queue</th></tr></thead>
+          <tbody>
+            <tr><td class="id"><a href="#">bug-60-stop-repeated-failed-calls</a></td><td>A local attempt that keeps making the same failing tool call is stopped early, with a stop reason saying so, instead of running on until its timeout.</td><td>lead</td><td><button type="button" class="btn">Queue</button></td></tr>
+            <tr><td class="id"><a href="#">f5-10-five-hour-buttons</a></td><td>The Needs-you item for Claude's 5-hour window has Yes and No buttons that answer the runner's question from the dashboard.</td><td>developer</td><td><button type="button" class="btn">Queue</button></td></tr>
+            <tr class="gap"><td colspan="4">9 more rows</td></tr>
+          </tbody>
+        </table></div></div>
+      </details>
+    </section>
+  </div>
+</div>
+
+<!-- Proposed -->
+<div class="version" data-version="proposed">
+  <h2>Proposed</h2>
+
+  <p class="which">Runs</p>
+  <div class="page">
+    <div class="page-plate"><h3>Runs</h3><div><b>1,483</b><span>runs with work</span></div></div>
+    <section class="panel">
+      <div class="scroll"><table>
+        <thead><tr><th>Started</th><th>Project</th><th>Command</th><th>How it went</th><th>Jobs</th><th>Minutes</th></tr></thead>
+        <tbody>
+          <tr><td class="time"><a href="#">2 Jan 07:50</a></td><td><span class="proj">softfield</span></td><td>run</td><td><span class="pill running">running</span></td><td class="num">12</td><td class="num">–</td></tr>
+          <tr><td class="time"><a href="#">2 Jan 07:50</a></td><td><span class="proj">travel-companion</span></td><td>run</td><td><span class="pill running">running</span></td><td class="num">1</td><td class="num">–</td></tr>
+          <tr><td class="time"><a href="#">2 Jan 07:36</a></td><td><span class="proj">softfield</span></td><td>run</td><td>2 merged, 0 not</td><td class="num">2</td><td class="num">13.4</td></tr>
+          <tr><td class="time"><a href="#">2 Jan 07:29</a></td><td><span class="proj">softfield</span></td><td>review f348-from-a-softfield-session-i-want</td><td>0 merged, 0 not</td><td class="num">1</td><td class="num">7.4</td></tr>
+          <tr class="gap"><td colspan="6">194 more rows</td></tr>
+          <tr><td class="time"><a href="#">25 Dec 17:49</a></td><td><span class="proj">softfield</span></td><td>run</td><td>1 merged, 0 not</td><td class="num">2</td><td class="num">8.6</td></tr>
+          <tr><td class="time"><a href="#">25 Dec 17:35</a></td><td><span class="proj">softfield</span></td><td>review f402-each-kept-memory-line-could-show</td><td>0 merged, 0 not</td><td class="num">1</td><td class="num">13.4</td></tr>
+        </tbody>
+      </table></div>
+      <p class="shown"><span class="new">the 200 latest of 1,483 · <a href="#">show all ›</a></span></p>
+      <p class="sub left-out">2,693 runs that had nothing to do are left out · <a href="#">show them ›</a></p>
+      <span class="mark">New: the list stops at 200, and this line opens all 1,483.</span>
+    </section>
+  </div>
+
+  <p class="which">Jobs, the foot of the list</p>
+  <section class="panel">
+    <div class="scroll"><table>
+      <thead><tr><th>Started</th><th>Project</th><th>Ticket or card</th><th>Role</th><th>Agent</th><th>Outcome</th><th class="num">Minutes</th></tr></thead>
+      <tbody>
+        <tr class="gap"><td colspan="7">198 rows above</td></tr>
+        <tr><td class="time"><a href="#">28 Dec 07:40</a></td><td><span class="proj">softfield</span></td><td class="id"><a href="#">f457-03-job-said-on-the-ticket-page</a></td><td>developer</td><td>local-qwen3.6-35b-a3b</td><td><span class="pill good">passed</span></td><td class="num">25.5</td></tr>
+        <tr><td class="time"><a href="#">28 Dec 07:12</a></td><td><span class="proj">softfield</span></td><td class="id"><a href="#">f457-02-job-said-on-the-desk</a></td><td>developer</td><td>local-qwen3.6-35b-a3b</td><td><span class="pill good">passed</span></td><td class="num">27.0</td></tr>
+      </tbody>
+    </table></div>
+    <p class="shown">the 200 latest of 4,634 · <a class="new" href="#">show all ›</a></p>
+    <p class="sub left-out">553 checks that Claude is back are left out · <a href="#">show them ›</a></p>
+    <span class="mark">New: the link. Today the line has none.</span>
+  </section>
+
+  <p class="which">Tickets</p>
+  <div class="page">
+    <div class="page-plate"><h3>Tickets</h3><a class="new" href="#later" data-opens><b>11</b><span>set aside ↓</span></a></div>
+    <span class="mark" style="margin: 0">New: press "set aside" and the fold at the foot opens, in view. Try it.</span>
+    <section class="panel">
+      <div class="filters"><label>Card <input type="text" size="10"></label><label>State <select><option>any</option></select></label><button type="button">Show</button></div>
+      <div class="scroll"><table>
+        <thead><tr><th>Ticket</th><th>Card</th><th>Kind</th><th class="num">Difficulty</th><th>State</th><th class="num">Attempts</th><th>Last worked</th><th>Merged by</th><th class="num">Lines</th></tr></thead>
+        <tbody>
+          <tr><td class="id"><a href="#">f231-04-seed-card-on-its-way</a></td><td><a href="#">F231</a></td><td>developer</td><td class="num">3</td><td>done</td><td class="num">1</td><td>70 min ago</td><td>pi-qwen4-35b-a3b</td><td class="num">85</td></tr>
+          <tr><td class="id"><a href="#">f231-03-remove-on-the-ticket-page</a></td><td><a href="#">F231</a></td><td>developer</td><td class="num">3</td><td>done</td><td class="num">1</td><td>2.2 h ago</td><td>pi-qwen4-35b-a3b</td><td class="num">160</td></tr>
+          <tr><td class="id"><a href="#">f231-02-drop-a-set-aside-ticket</a></td><td><a href="#">F231</a></td><td>lead</td><td class="num">3</td><td>done</td><td class="num">1</td><td>2.3 h ago</td><td>claude-sonnet</td><td class="num">157</td></tr>
+          <tr class="gap"><td colspan="9">195 more rows</td></tr>
+          <tr><td class="id"><a href="#">f261-03-what-changed-fold-no-checks</a></td><td><a href="#">F261</a></td><td>developer</td><td class="num">3</td><td>done</td><td class="num">1</td><td>7 d ago</td><td>local-qwen3.6-35b-a3b</td><td class="num">99</td></tr>
+          <tr><td class="id"><a href="#">f308-09-note-label-once-taken</a></td><td><a href="#">F308</a></td><td>developer</td><td class="num">1</td><td>done</td><td class="num">1</td><td>7 d ago</td><td>local-qwen3.6-35b-a3b</td><td class="num">8</td></tr>
+        </tbody>
+      </table></div>
+      <p class="shown"><span class="new">the 200 latest of 1,418 · <a href="#">show all ›</a></span></p>
+      <span class="mark">New: the list stops at 200. Card and State still search all 1,418.</span>
+      <details class="panel details-section" id="later">
+        <summary>Set aside · 11</summary>
+        <div class="details-inner"><div class="scroll"><table>
+          <thead><tr><th>ID</th><th>Goal</th><th>Kind</th><th>Queue</th></tr></thead>
+          <tbody>
+            <tr><td class="id"><a href="#">bug-60-stop-repeated-failed-calls</a></td><td>A local attempt that keeps making the same failing tool call is stopped early, with a stop reason saying so, instead of running on until its timeout.</td><td>lead</td><td><button type="button" class="btn">Queue</button></td></tr>
+            <tr><td class="id"><a href="#">f5-10-five-hour-buttons</a></td><td>The Needs-you item for Claude's 5-hour window has Yes and No buttons that answer the runner's question from the dashboard.</td><td>developer</td><td><button type="button" class="btn">Queue</button></td></tr>
+            <tr class="gap"><td colspan="4">9 more rows</td></tr>
+          </tbody>
+        </table></div></div>
+      </details>
+    </section>
+  </div>
+</div>
+
+</div>
+
+<script>
+  (function () {
+    const buttons = document.querySelectorAll(".switch button");
+    buttons.forEach((button) => button.addEventListener("click", () => {
+      buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+      document.querySelectorAll("[data-version]").forEach((v) => { v.hidden = v.dataset.version !== button.dataset.show; });
+    }));
+    // the picture's links go nowhere, except the plate's count, which opens its fold
+    document.addEventListener("click", (event) => {
+      const link = event.target.closest("a");
+      if (!link) return;
+      event.preventDefault();
+      if (!link.matches("[data-opens]")) return;
+      const fold = document.getElementById("later");
+      fold.open = true;
+      fold.scrollIntoView({ block: "center" });
+    });
+  })();
+</script>
+</body>
+</html>
