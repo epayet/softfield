@@ -338,6 +338,11 @@ Read those diffs, code and tests, as "Review" above says: does the screen show
 what the ticket asks, do the tests act as a person would and check content, not presence,
 is anything masked instead of fixed? Don't read the developer's thinking unless a finding needs
 explaining.
+
+For each `hx-target`/`hx-swap` a diff adds, read what its view answers: with `outerHTML` the
+answer's outer element carries the target's id, and the part gets the same context as when the
+page draws it. Look for a test that makes the request twice (undo two chips, retry then reply);
+a part with none is a finding.
 """
     + EACH_LINE
     + """Then do what helps the next tickets most, any of:

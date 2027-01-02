@@ -1745,6 +1745,31 @@ def test_a_checkpoint_goes_through_each_line_of_done_when_whoever_does_it():
         assert '"findings"' in brief.split(prompts.EACH_LINE)[1]
 
 
+def test_the_leads_checkpoint_asks_about_the_second_request_to_an_htmx_part():
+    """F163 D5: a swapped-in part can answer the first request and break the second."""
+    line = "For each `hx-target`/`hx-swap` a diff adds"
+    brief = prompts.CHECKPOINT
+    assert brief.count(line) == 1
+    assert brief.index("does the screen show") < brief.index(line) < brief.index(prompts.EACH_LINE)
+    said = " ".join(brief.split())
+    assert "with `outerHTML` the answer's outer element carries the target's id" in said
+    assert "the same context as when the page draws it" in said
+    assert "makes the request twice" in said
+    assert "a part with none is a finding" in said
+    for other in (prompts.CHECKPOINT_SHADOW, prompts.CHECKPOINT_STAND_IN):
+        assert "hx-target" not in other
+
+
+def test_the_ticket_craft_names_the_second_request_beside_a_swapped_away_element():
+    doc = (ROOT / "runner" / "instructions" / "task-writing.md").read_text(encoding="utf-8")
+    lines = doc.splitlines()
+    at = next(n for n, line in enumerate(lines) if "swaps an element away" in line)
+    new = lines[at + 1]
+    assert new.startswith("- A ticket that adds or changes a request htmx swaps")
+    assert "names the second request in its Done when" in new
+    assert "browser test for its parts, asks for one that does it" in new
+
+
 def test_the_planner_is_told_a_ticket_asks_for_at_most_four_things():
     """ADR 73: in its brief and in the ticket craft, for the lead's tickets too."""
     lead = prompts.sections((ROOT / prompts.LEAD_DOC).read_text(encoding="utf-8"))

@@ -25,3 +25,10 @@ Read `.softfield/cards/f163-give-developers-a-browser-level-check.md` ("What we 
 - `runner/instructions/task-writing.md` holds the new line beside the "swaps an element away" one
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
