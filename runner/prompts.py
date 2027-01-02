@@ -877,6 +877,13 @@ the move first, as its own move-only lead ticket (ADR 55 item 8).
     + _PLANNER_TAIL
 )
 
+# F480 D8: a reply whose block can't be read is asked for once more, in its own session
+REPLY_REPAIR_PROMPT = """\
+The runner couldn't read your reply: {why}.
+Send the whole reply again, ending with its `json` block, with nothing else changed: the same
+words, points and proposals, only that fault fixed. Edit no file and run no command: your drafts
+are kept already."""
+
 # ADR 57 item 5: a "Plant and build" message, whose plan the runner approves on its own
 PLANNER_BUILD = """
 The owner planted this to build: they won't read your plan before it runs, and the runner \

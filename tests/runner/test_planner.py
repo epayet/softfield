@@ -220,7 +220,6 @@ def test_key_points_of_each_kind_are_read_as_they_are(key_points):
     [
         ({"kind": "risk"}, "kind"),
         ({"kind": ["info"]}, "kind"),
-        ({"kind": "info", "flag": True}, "flagged"),
         ({"kind": "info", "options": _options(2)}, "choice"),
         ({"kind": "attention", "pick": 0}, "choice"),
         ({"kind": "choice", "pick": 0}, "options"),
@@ -243,6 +242,17 @@ def test_a_key_point_of_a_wrong_shape_leaves_the_block_unread_and_is_named(bad, 
     assert reply.text == text.strip()
     assert reply.note is not None
     assert "adr-23's key point 7" in reply.note and why in reply.note
+
+
+def test_a_flagged_info_key_point_is_read_as_attention_with_the_rest_of_the_block():
+    """F480 D7: both words are the lead's, and only one reading is safe."""
+    text = _with_key_points(_key(1, kind="info"), _key(7, kind="info", flag=True))
+    reply = planner.parse_reply(text)
+    assert reply.note is None and reply.points == tuple(POINTS)
+    assert reply.proposals[0]["key_points"] == [
+        _key(1, kind="info"),
+        _key(7, kind="attention", flag=True),
+    ]
 
 
 # --- a point's outcome and the card's title (F31 D4, D7) -------------------------------------
@@ -2256,7 +2266,7 @@ def test_a_planner_job_reads_this_projects_drops(repo, fake_model, monkeypatch):
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
         seen.append(job.prompt)
-        return JobResult(ok=True, text="Yes.", duration_s=1.0, session_id="s1")
+        return JobResult(ok=True, text=_reply({"points": []}), duration_s=1.0, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
     _run(repo)
@@ -2307,7 +2317,7 @@ def _prompts_of(repo: Path, monkeypatch: pytest.MonkeyPatch) -> list[str]:
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
         seen.append(job.prompt)
-        return JobResult(ok=True, text="Yes.", duration_s=1.0, session_id="s1")
+        return JobResult(ok=True, text=_reply({"points": []}), duration_s=1.0, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
     _run(repo)

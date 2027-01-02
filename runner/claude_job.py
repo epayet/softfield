@@ -283,6 +283,7 @@ def call_claude(
     routed: router.Route | None = None,
     parked: Mapping[str, Any] | None = None,
     give_up: bool = False,
+    once: bool = False,
     why: str = "",
 ) -> JobResult:
     """Run a lead job on the agent ``routed`` names, else the first its role lists, waiting
@@ -291,6 +292,9 @@ def call_claude(
 
     With ``give_up`` (a repair turn: nothing to resume), a certain limit or an expired login
     ends the call at once, as a failed run, after being recorded as usual.
+
+    With ``once`` (a turn that means something only in the session it resumes, F480 D8), that
+    session is never replaced by a new one, and what only looks like a limit isn't waited for.
 
     With ``park`` (a ticket's job, a checkpoint or an escalation), a certain limit parks it
     instead of waiting: ``Parked`` is raised, and the queue goes on without Claude until the
@@ -461,7 +465,7 @@ def call_claude(
                 window=limit.window,
                 resets_at=limit.resets_at.isoformat() if limit.resets_at else None,
             )
-            if give_up and limit.certain:
+            if once or (give_up and limit.certain):
                 s.log(f"[{agent}] {what}: refused by a usage limit; given up, not waited for")
                 break
             if park and limit.certain:
@@ -490,7 +494,7 @@ def call_claude(
             s.report.notes.append(f"Paused {wait / 60:.0f} min for a Claude usage limit.")
             wait_for_claude(s, wait, resumes, ticket or subject)
             continue
-        if resume and not result.ok and result.num_turns == 0:
+        if resume and not result.ok and result.num_turns == 0 and not once:
             resume = None  # the session couldn't be resumed: start again, told about the tree
             attempt += 1
             continue

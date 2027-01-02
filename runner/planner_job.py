@@ -26,10 +26,11 @@ from runner import (
     planner,
     prompts,
     rating_store,
+    router,
     session,
 )
 from runner import setup as project_setup
-from runner.agents import ANY, GIT_READ_COMMANDS, JobSpec
+from runner.agents import ANY, GIT_READ_COMMANDS, JobResult, JobSpec
 from runner.approvals import auto_merge, catch_up_plan
 from runner.claude_job import Parked
 from runner.config import Config, factorys_own
@@ -163,6 +164,43 @@ def _commit_drafts(s: Session, thread: str, branch: str, subject: str, new: bool
     if new and not s.git.run("rev-list", f"{s.git.main}..{branch}").strip():
         s.git.run("branch", "-q", "-D", branch)
     return pages
+
+
+def _read_reply(
+    s: Session, job: JobSpec, result: JobResult, milestone: str, subject: str
+) -> planner.Reply:
+    """A planner's or a setup's reply, read. One that can't be read gets one more turn of its
+    session, which may edit nothing and run no command, to send it whole again (F480 D8);
+    when that one can't be read either, the first is returned, with its note. It never waits
+    for a usage limit, and ``s.last_job_id`` stays the job that wrote the first."""
+    known = planner.cards(s.repo)  # main's: merges apply there
+    reply = planner.parse_reply(result.text, known)
+    if reply.note is None or not result.session_id or s.last_agent is None:
+        return reply
+    s.report.notes.append(f"The {job.role}'s reply on {subject} was asked for again: {reply.note}.")
+    asked = replace(
+        job,
+        prompt=prompts.REPLY_REPAIR_PROMPT.format(why=reply.note),
+        resume=result.session_id,
+        edit=(),
+        commands=(),
+        web=False,
+    )
+    written = s.last_job_id
+    again = claude_job.call_claude(
+        s,
+        asked,
+        milestone,
+        subject,
+        routed=router.Route(s.last_agent, "the session that wrote the reply"),
+        give_up=True,
+        once=True,
+    )
+    s.last_job_id = written
+    if not again.ok:
+        return reply
+    second = planner.parse_reply(again.text, known)
+    return second if second.note is None else reply
 
 
 def _auto_merge(s: Session, reply: planner.Reply, thread: str) -> planner.Reply:
@@ -562,9 +600,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
         if branch is not None:
             pages = _commit_drafts(s, thread, branch, row.subject, new)
     if result.ok:
-        reply = planner.parse_reply(
-            result.text, planner.cards(s.repo)
-        )  # main's: merges apply there
+        reply = _read_reply(s, job, result, milestone, row.subject)
         reply = planner.with_mockups(reply, pages)
     else:  # its message is the owner's to send again
         failed = f"the lead's job failed ({result.text.strip()[:200]}): send the message again"
@@ -746,11 +782,12 @@ def run_setup(s: Session, row: dispatch.Queued) -> None:
         resume=found["session_id"] or None,
         title=f"setting up: {row.reason}",
     )
+    milestone = full_key(s.repo, thread)
     try:
         result = claude_job.call_claude(
             s,
             job,
-            full_key(s.repo, thread),
+            milestone,
             row.subject,
             park=True,
             routed=first_agent(s, PLANNER),  # Opus, as the planner's jobs (ADR 48 item 4)
@@ -759,7 +796,7 @@ def run_setup(s: Session, row: dispatch.Queued) -> None:
         return
     _left_on_main(s, row.subject)
     if result.ok:
-        reply = _with_adr_00(s, planner.parse_reply(result.text, planner.cards(s.repo)))
+        reply = _with_adr_00(s, _read_reply(s, job, result, milestone, row.subject))
     else:  # the owner's words, or the form, are there to try again
         failed = f"the lead's setup failed ({result.text.strip()[:200]}): send a message to retry"
         reply = planner.Reply("", note=failed)

@@ -1344,8 +1344,7 @@ def _checked(
     if not isinstance(proposals, list):
         raise PlannerError("its proposals are not a list")
     _numbered(points, "point", ("title", "answer", "action"))
-    for proposal in proposals:
-        _proposal(proposal, known)
+    proposals = [_proposal(proposal, known) for proposal in proposals]
     points = _outcomes(points, [proposal["id"] for proposal in proposals])
     return tuple(points), tuple(proposals), data.get("title")
 
@@ -1392,7 +1391,8 @@ def _numbered(items: list[Any], what: str, texts: tuple[str, ...]) -> None:
                 raise PlannerError(f"{what} {n} has no {field}")
 
 
-def _proposal(proposal: object, known: Collection[str]) -> None:
+def _proposal(proposal: object, known: Collection[str]) -> dict[str, Any]:
+    """The proposal, checked, with each key point's kind as it is read."""
     if not isinstance(proposal, dict):
         raise PlannerError("a proposal is not an object")
     name = proposal.get("id")
@@ -1409,32 +1409,34 @@ def _proposal(proposal: object, known: Collection[str]) -> None:
     if not isinstance(key_points, list):
         raise PlannerError(f"proposal {name} has no list of key_points")
     _numbered(key_points, f"proposal {name}'s key point", ("title", "text"))
-    for point in key_points:
-        _kind(point, f"proposal {name}'s key point {point['n']}")
+    read = [_kind(point, f"proposal {name}'s key point {point['n']}") for point in key_points]
     if proposal["kind"] == MERGE:
         for card in merge_cards(proposal):
             if card not in known:
                 raise PlannerError(f"merge {name} names {card}, but {card} is no card")
         if not isinstance(proposal.get("summary"), str | None):  # F49 D3
             raise PlannerError(f"merge {name}'s summary is not text")
+    return {**proposal, "key_points": read}
 
 
-def _kind(point: Mapping[str, Any], what: str) -> None:
+def _kind(point: dict[str, Any], what: str) -> dict[str, Any]:
     """F67 D1 and D4: a key point's ``kind``, when given, is one of ``KINDS``; only a choice has
     ``options`` and the lead's ``pick`` among them. A null is one not given. A point without a
-    kind isn't checked: it is read as before."""
+    kind isn't checked: it is read as before. A flagged ``info`` is read as ``attention``
+    (F480 D7): it needs a look."""
     kind = point.get("kind")
     if kind is None:
-        return
+        return point
     if kind not in KINDS:
         raise PlannerError(f"{what}'s kind is one of {', '.join(KINDS)}, not {kind!r}")
     if kind == "info" and point.get("flag") is True:
-        raise PlannerError(f"{what} is flagged, so it needs a look: its kind isn't info")
-    if kind != "choice":
-        if point.get("options") is not None or point.get("pick") is not None:
-            raise PlannerError(f"{what} has options or a pick, but only a choice does")
-        return
-    _options(point, what)
+        kind = "attention"
+        point = {**point, "kind": kind}
+    if kind == "choice":
+        _options(point, what)
+    elif point.get("options") is not None or point.get("pick") is not None:
+        raise PlannerError(f"{what} has options or a pick, but only a choice does")
+    return point
 
 
 def _options(point: Mapping[str, Any], what: str) -> None:

@@ -52,6 +52,8 @@ from tests.runner.test_loop import (
 )
 from tests.runner.test_requests import clashing_plan
 
+YES = 'Yes.\n```json\n{"points": []}\n```'  # a reply that reads, so nothing is asked again
+
 
 def _work_in_two_cards(repo: Path) -> None:
     """M1 (building, second in the queue) with three ready tickets, one waiting on another; M2
@@ -305,7 +307,7 @@ def _built(
     _ask_from_the_dashboard(repo, "plan_message", "f7", json.dumps(value))
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
-        if drafts:
+        if drafts and resume is None:  # a resend edits nothing (F480 D8)
             card = repo_ / ".softfield" / "cards" / "f7-one-queue.md"
             card.write_text(card.read_text() + "- The plan.\n")
         written = block if isinstance(block, str) else json.dumps(block)
@@ -647,7 +649,7 @@ def test_a_thread_with_replies_but_no_session_gives_the_lead_its_history(
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
         prompts.append((resume, job.prompt))
-        return JobResult(ok=True, text="Yes.", duration_s=1.0, session_id="s1")
+        return JobResult(ok=True, text=YES, duration_s=1.0, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
     _sent_while_writing(monkeypatch, repo, ("f7", "And then?"))
@@ -670,7 +672,7 @@ def test_a_planner_jobs_prompt_says_where_the_work_stands(repo, fake_model, monk
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
         prompts.append(job.prompt)
-        return JobResult(ok=True, text="Yes.", duration_s=1.0, session_id="s1")
+        return JobResult(ok=True, text=YES, duration_s=1.0, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
     _sent_while_writing(monkeypatch, repo, ("f7", "And then?"))
@@ -693,12 +695,13 @@ def test_the_owners_messages_go_before_a_lead_ticket_and_continue_one_session(
     _plan_message(repo, "f7", "Why one queue?")
     events: list[tuple[str, str | None, datetime]] = []
     good = f'My answer.\n\n```json\n{{"points": {json.dumps(POINTS)}}}\n```'
-    _planner_replies(monkeypatch, [good, "Sorry, no block."], events)
+    _planner_replies(monkeypatch, [good, "Sorry, no block.", "Still none."], events)
     _sent_while_writing(monkeypatch, repo, ("f7", "And the switches?"))
     report = _run(repo)
     assert [(kind, resume) for kind, resume, _ in events] == [
         ("planner", None),  # a new thread starts a session
         ("planner", None),  # F177 D2: the next message starts fresh, never resumes
+        ("planner", "s1"),  # F480 D8: the one with no block is asked for again
         ("lead-ticket", None),
     ]
     assert [(t.id, t.result) for t in report.tasks] == [("m1-01-lead", "done")]
@@ -716,12 +719,13 @@ def test_the_owners_messages_go_before_a_lead_ticket_and_continue_one_session(
     assert broken["points"] is None and broken["proposals"] is None
     assert str(broken["text"]).startswith("Sorry, no block.\n\n")
     assert "no json block" in str(broken["text"])
-    planner_jobs = [j for j in _rows(repo, "jobs") if j["role"] == "planner"]
+    *planner_jobs, resent = [j for j in _rows(repo, "jobs") if j["role"] == "planner"]
     assert [reply["job_id"], broken["job_id"]] == [j["id"] for j in planner_jobs]
     rows = [r for r in _rows(repo, "work_queue") if r["kind"] == "planner"]
     assert [r["reason"] for r in rows] == ["your message on F7"] * 2
     assert all(r["done"] is not None for r in rows)
-    assert [r["started_job"] for r in rows] == [j["id"] for j in planner_jobs]
+    # the second row shows as being written while its reply is asked for again
+    assert [r["started_job"] for r in rows] == [planner_jobs[0]["id"], resent["id"]]
     # Each reply waits for the owner's answers (ADR 20 item 9)
     [item] = [i for i in _rows(repo, "owner_items") if i["kind"] == "planning"]
     assert (item["subject"], item["resolved"]) == ("f7", None)
@@ -923,7 +927,7 @@ def test_a_planners_jobs_carry_the_sections_as_their_system_prompt(repo, fake_mo
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
         seen.append((resume, job.system, job.prompt))
-        return JobResult(ok=True, text="Yes.", duration_s=1.0, session_id="s1")
+        return JobResult(ok=True, text=YES, duration_s=1.0, session_id="s1")
 
     monkeypatch.setattr(claude, "run_claude", run_claude)
     _sent_while_writing(monkeypatch, repo, ("f7", "And the switches?"))
@@ -1091,7 +1095,7 @@ def test_the_kept_threads_next_jobs_read_the_duplicates_thread(repo, fake_model,
     _plan_message(repo, "f12", "The queue, said once more")
     merge = {**MERGE_F12, "summary": "Asked for one queue."}
     block = json.dumps({"points": POINTS, "proposals": [merge]})
-    replies = [f"Same.\n```json\n{block}\n```", "On F10.", "Later."]
+    replies = [f"Same.\n```json\n{block}\n```", YES, YES]
     prompts: list[tuple[str | None, str]] = []
 
     def run_claude(job, repo_, timeout, log_path, now, resume=None):
@@ -1435,6 +1439,154 @@ def test_a_failed_planner_job_says_so_on_the_thread(repo, fake_model, monkeypatc
     assert item["text"] == "The lead couldn't answer your message on F7: send it again."
 
 
+# --- a reply the runner can't read is asked for once more (F480 D8) --------------------------
+
+
+def _block(**block: object) -> str:
+    return f"Here.\n```json\n{json.dumps(block)}\n```"
+
+
+RESENT = _block(points=[INFO], proposals=[PLAN], title="One queue")
+NOT_JSON = 'Here.\n```json\n{"points": [],}\n```'
+NO_KEY_POINTS = _block(points=[INFO], proposals=[{**PLAN, "key_points": None}])
+
+
+def _says(
+    repo: Path, monkeypatch, *replies: str | JobResult | Exception, session_id: str | None = "s1"
+) -> list[tuple[ClaudeJob, str | None, str]]:
+    """The lead says ``replies`` in turn, the last one from then on; each job it was given, its
+    resumed session and the branch it ran on."""
+    jobs: list[tuple[ClaudeJob, str | None, str]] = []
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        jobs.append((job, resume, git(repo_, "branch", "--show-current").strip()))
+        said = replies[min(len(jobs), len(replies)) - 1]
+        if isinstance(said, Exception):
+            raise said
+        if isinstance(said, JobResult):
+            return said
+        return JobResult(ok=True, text=said, duration_s=1.0, session_id=session_id)
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    return jobs
+
+
+def _session_notes(repo: Path) -> str:
+    reports = (repo / ".softfield/var/sessions").glob("*.md")
+    return "".join(r.read_text(encoding="utf-8") for r in reports)
+
+
+@pytest.mark.parametrize(
+    ("broken", "fault"),
+    [
+        (NOT_JSON, "it is not JSON"),
+        (NO_KEY_POINTS, "proposal plan has no list of key_points"),
+        ("All words, no block.", "the reply has no json block"),
+    ],
+)
+@pytest.mark.usefixtures("fake_model")
+def test_a_reply_that_cant_be_read_is_asked_for_again_and_the_second_is_stored(
+    repo, monkeypatch, broken, fault
+):
+    _build_card(repo)
+    card = repo / ".softfield/cards/f7-one-queue.md"
+    card.write_text("# Milestone F7: A queue\n\n> **State:** idea\n", encoding="utf-8")
+    git(repo, "commit", "-q", "-am", "its heading")
+    _plan_message(repo, "f7", "Why one queue?")
+    jobs = _says(repo, monkeypatch, broken, RESENT)
+    _run(repo)
+    [(first, fresh, on_plan), (again, resumed, on_main)] = jobs
+    assert (fresh, resumed) == (None, "s1")
+    assert (on_plan, on_main) == ("plan/f7", "main")
+    assert fault in again.prompt and "nothing else changed" in again.prompt
+    assert again.model == first.model
+    # it may read, and nothing else: no edit, no command, no web
+    assert {tool.partition("(")[0] for tool in again.allowed_tools} <= {"Read", "Glob", "Grep"}
+    [_, reply] = _messages(repo)
+    assert reply["text"] == "Here."
+    assert json.loads(str(reply["points"])) == [INFO]
+    assert json.loads(str(reply["proposals"])) == [PLAN]
+    assert "# Milestone F7: One queue\n" in card.read_text(encoding="utf-8")
+    [written, _] = [j for j in _rows(repo, "jobs") if j["role"] == "planner"]
+    assert reply["job_id"] == written["id"]
+    assert "The planner's reply on f7#1 was asked for again: " in _session_notes(repo)
+    assert fault in _session_notes(repo)
+    assert git(repo, "status", "--porcelain") == ""
+
+
+@pytest.mark.parametrize(
+    "second",
+    [
+        "Still no block.",
+        JobResult(ok=False, text="timed out", duration_s=1.0),
+        UsageLimited(THURSDAY + timedelta(hours=1), session_id="s1"),
+        UsageLimited(None, session_id="s1", certain=False),
+    ],
+    ids=["broken", "failed", "limit", "what looks like one"],
+)
+@pytest.mark.usefixtures("fake_model")
+def test_a_second_reply_that_cant_be_used_leaves_the_first_with_its_note(
+    repo, fake_clock, monkeypatch, second
+):
+    _build_card(repo)
+    _plan_message(repo, "f7", "Why one queue?")
+    jobs = _says(repo, monkeypatch, NOT_JSON, second)
+    _run(repo)
+    assert len(jobs) == 2  # no third turn, and no wait for a limit
+    [_, reply] = _messages(repo)
+    assert reply["points"] is None and reply["proposals"] is None
+    assert str(reply["text"]).startswith(NOT_JSON)
+    assert "the reply's json block was not read: it is not JSON" in str(reply["text"])
+
+
+@pytest.mark.parametrize(("said", "session_id"), [(RESENT, "s1"), (NOT_JSON, None)])
+@pytest.mark.usefixtures("fake_model")
+def test_a_reply_that_reads_or_has_no_session_gets_no_second_turn(
+    repo, monkeypatch, said, session_id
+):
+    _build_card(repo)
+    _plan_message(repo, "f7", "Why one queue?")
+    jobs = _says(repo, monkeypatch, said, session_id=session_id)
+    _run(repo)
+    assert len(jobs) == 1
+    assert "asked for again" not in _session_notes(repo)
+
+
+@pytest.mark.usefixtures("fake_model")
+def test_a_build_message_whose_second_reply_reads_is_approved_as_the_first_would_be(
+    repo, monkeypatch
+):
+    monkeypatch.setattr(notify, "to_owner", lambda name, words, path: None)
+    first = {"text": "Ducks", "comments": {}, "build": True}
+    _build_card(repo)
+    _ask_from_the_dashboard(repo, "plan_message", "f7", json.dumps(first))
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        if resume is None:
+            card = repo_ / ".softfield" / "cards" / "f7-one-queue.md"
+            card.write_text(card.read_text() + "- The plan.\n")
+        text = NOT_JSON if resume is None else RESENT
+        return JobResult(ok=True, text=text, duration_s=1.0, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    _run(repo)
+    assert _approvals(repo) == [("f7", "build")]
+    assert _planning(repo) == []
+
+
+def test_a_setups_reply_that_cant_be_read_is_asked_for_again(repo, fake_model, monkeypatch):
+    _started_from_the_page(repo)
+    jobs = _says(repo, monkeypatch, "Done, no block.", SETUP_REPLY, session_id="s9")
+    _run(repo)
+    [_, (again, resumed, branch)] = jobs
+    assert (again.kind, resumed, branch) == ("setup", "s9", "main")
+    assert {tool.partition("(")[0] for tool in again.allowed_tools} <= {"Read", "Glob", "Grep"}
+    [reply] = _messages(repo)
+    assert reply["text"] == "ADR 00 is drafted."
+    assert [p["title"] for p in json.loads(str(reply["points"]))] == ["Flask"]
+    assert "The setup's reply on m1 was asked for again: " in _session_notes(repo)
+
+
 # --- a project started from the Projects page is set up by the lead (F122 D3, ADR 48) -------
 
 ROOT = Path(__file__).resolve().parents[2]  # Softfield's own checkout, for the real guide
@@ -1564,8 +1716,9 @@ def test_the_owners_message_on_a_setting_up_project_runs_the_setup_again_with_it
     )
     _sets_up(monkeypatch, jobs, reply="Done, no block.")
     _run(repo)
-    [_, (job, _, resume)] = jobs
+    [_, (job, _, resume), (again, _, resumed)] = jobs  # the last asks for the reply again
     assert job.kind == "setup" and resume == "s9"
+    assert (again.kind, resumed) == ("setup", "s9") and "no json block" in again.prompt
     said = "The owner's message on the first card's thread, this round:\n\nUse SQLite."
     assert said in job.prompt
     assert "- On your point 1: ok" in job.prompt

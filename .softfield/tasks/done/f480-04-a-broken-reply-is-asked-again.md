@@ -35,3 +35,10 @@ Read D7 to D9 in `.softfield/cards/f480-the-planning-timing-slider-when-lead.md`
 - the session report says when a reply was asked for again, and why
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
