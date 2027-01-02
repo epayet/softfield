@@ -123,12 +123,12 @@ def run_lead_task(s: Session, task: Task, rec: TaskRecord) -> None:
 
 def _old_note(s: Session, task: Task) -> str:
     """F483 D2: the note for a ticket queued ``OLD_DAYS`` or more ago, else nothing. The day is
-    the newest commit that added its file to ready/ (a sweep's later edit doesn't count). When
-    git can't tell, there is no note: it never stops a job."""
-    path = s.tasks_dir("ready").relative_to(s.repo) / task.path.name
+    the newest commit that added its file to ready/: a sweep's later edit doesn't count, nor a
+    move of the whole tasks folder (F139's made a dozen tickets look up to 27 days younger).
+    When git can't tell, there is no note: it never stops a job."""
     added = s.git.run(
-        *("log", "-1", "--diff-filter=A", "--no-renames", "--format=%cI"),
-        *(s.git.main, "--", path.as_posix()),
+        *("log", "-1", "--diff-filter=A", "--find-renames", "--format=%cI"),
+        *(s.git.main, "--", f":(glob)**/tasks/ready/{task.path.name}"),
         check=False,
     ).strip()
     if not added:
@@ -138,10 +138,11 @@ def _old_note(s: Session, task: Task) -> str:
     if age < timedelta(days=OLD_DAYS):
         return ""
     since = f"--since={queued.isoformat()}"
+    # a line per commit: with --stat, two months of f10-01's three files were 200 KB
     return prompts.LEAD_OLD_NOTE.format(
         day=queued.astimezone().date().isoformat(),
         days=age.days,
-        command=shlex.join(("git", "log", "--stat", since, "--", *task.files)),
+        command=shlex.join(("git", "log", "--oneline", since, "--", *task.files)),
         milestone=task.milestone,
     )
 

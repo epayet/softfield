@@ -1765,6 +1765,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan said no page named the number. One did, in digits, and its test pinned the old words, so nothing turned red. The page now reads the number from the runner.
 - **Decisions affected:** F398 D4: five lines send a clean-up card to the lead, not three.
 
+### F483 (2027-01-02): an old ticket is checked against today's code by the job that builds it ([review](../reviews/f483-i-m-wondering-if-old-tickets.md))
+
+- **Q1:** one lead ticket (difficulty 3) by Sonnet at the first attempt (under 5 minutes, $0.58). No checkpoint. Review round 1: two should-fix points, the note's command printing 200 KB on a real ticket and the tasks folder's move of 2 November counting as queueing, and one nit, a fixture that repeated another; all fixed by the review. Score 7.
+- **Q5:** see the review's numbers.
+- **Anything else:** both faults showed only when the lookup and the command were run on a ticket that is really waiting (F10's first); the tests' small repo has no long history and no moved folder.
+- **Decisions affected:** the end of F25's D1: a lead ticket queued 14 days ago or more is now checked again when it is picked, by its own job.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

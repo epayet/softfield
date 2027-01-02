@@ -206,21 +206,13 @@ def _plain_prompt() -> str:
     return prompts.LEAD_TICKET.format(id="m1-01-lead", task=".softfield/tasks/ready/m1-01-lead.md")
 
 
-@pytest.fixture
-def auckland(monkeypatch):
-    """A zone that is never the machine's UTC day late in the evening."""
-    monkeypatch.setenv("TZ", "Pacific/Auckland")
-    time.tzset()
-    yield
-    monkeypatch.undo()
-    time.tzset()
-
-
 def test_an_old_lead_ticket_is_told_its_day_and_how_to_see_what_changed(
-    repo, fake_model, fake_lead, fake_clock, auckland, monkeypatch
+    repo, fake_model, fake_lead, fake_clock, monkeypatch
 ):
     """F483 D2, D3: 14 days on the dot; a later edit of the file doesn't make it younger, and
     the day shown is the local one."""
+    monkeypatch.setenv("TZ", "Pacific/Auckland")
+    time.tzset()  # `utc_zone` puts it back
     queued = THURSDAY - timedelta(days=14)  # 12:00 UTC: already the next day in Auckland
     _queued(repo, monkeypatch, queued)
     ticket = repo / ".softfield" / "tasks" / "ready" / "m1-01-lead.md"
@@ -233,18 +225,35 @@ def test_an_old_lead_ticket_is_told_its_day_and_how_to_see_what_changed(
     task = parse_task(repo / ".softfield/tasks/done/m1-01-lead.md", 150)
     assert task.files
     files = " ".join(task.files)
-    assert f"`git log --stat --since=2026-09-17T12:00:00+00:00 -- {files}`" in note
+    assert f"`git log --oneline --since=2026-09-17T12:00:00+00:00 -- {files}`" in note
     assert f".softfield/cards/{task.milestone}.md" in note
 
 
 def test_a_ticket_queued_again_is_as_old_as_its_last_queueing(
     repo, fake_model, fake_lead, fake_clock, monkeypatch
 ):
+    """Blocked, then back in ready/ two days ago, by a move each time."""
     _queued(repo, monkeypatch, THURSDAY - timedelta(days=40))
-    git(repo, "rm", "-q", ".softfield/tasks/ready/m1-01-lead.md")
-    git(repo, "commit", "-qm", "set aside")
-    _queued(repo, monkeypatch, THURSDAY - timedelta(days=2))
+    ready, blocked = (f".softfield/tasks/{f}/m1-01-lead.md" for f in ("ready", "blocked"))
+    git(repo, "mv", ready, blocked)
+    git(repo, "commit", "-qm", "blocked")
+    git(repo, "mv", blocked, ready)
+    with monkeypatch.context() as then:
+        then.setenv("GIT_COMMITTER_DATE", (THURSDAY - timedelta(days=2)).isoformat())
+        git(repo, "commit", "-qm", "queued again")
     assert _lead_prompt(repo, fake_lead, monkeypatch) == _plain_prompt()
+
+
+def test_a_move_of_the_tasks_folder_makes_no_ticket_younger(
+    repo, fake_model, fake_lead, fake_clock, monkeypatch
+):
+    """F139 moved every project's tickets to .softfield/: here they leave it and come back."""
+    _queued(repo, monkeypatch, THURSDAY - timedelta(days=40))
+    (repo / ".factory").mkdir()
+    for old, new in ((".softfield", ".factory"), (".factory", ".softfield")):
+        git(repo, "mv", f"{old}/tasks", f"{new}/tasks")
+        git(repo, "commit", "-qm", f"the tasks move to {new}")
+    assert "queued on 2026-08-22, 40 days ago" in _lead_prompt(repo, fake_lead, monkeypatch)
 
 
 def test_a_lead_ticket_queued_less_than_14_days_ago_gets_no_note(

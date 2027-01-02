@@ -19,7 +19,7 @@ Open the log of a lead ticket that waited more than two weeks: its message ends 
 
 ## Decisions
 - **D1 No separate check job.** The job that builds the ticket does the check: it reads the same code anyway. A check before each old ticket would cost more than the stale tickets do (see "What we know").
-- **D2 Old means 14 days since it was queued,** a constant in `runner/lead_job.py`, not a setting. The day is the newest commit that added the file to `.softfield/tasks/ready/`. When git can't tell, there is no note and the ticket runs: the note never stops a job.
+- **D2 Old means 14 days since it was queued,** a constant in `runner/lead_job.py`, not a setting. The day is the newest commit that added the file to `.softfield/tasks/ready/`; a move of the whole tasks folder, as F139's, isn't one (the review, 2027-01-02). When git can't tell, there is no note and the ticket runs: the note never stops a job.
 - **D3 What the note says.** Look at what changed in the ticket's files since that day, and at the ADRs accepted since. Then:
   - a detail moved (a rule now in another file, a count or a size, a renamed function) and the goal still holds: correct it, build the ticket, and add one line to the card's doc saying what was corrected. `files:` is a pointer, not a limit (`runner/instructions/task-format.md`), so another file may be the right one;
   - the goal is already met, or what it is about is gone: change nothing and say so, as today;
