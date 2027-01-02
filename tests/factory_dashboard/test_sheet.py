@@ -296,8 +296,9 @@ def test_a_sheet_without_done_check_shows_no_not_done_yet(planning, db_path, ser
     assert "Not done yet" not in review
 
 
-def test_not_done_yet_shows_with_a_rounds_fold_closed(page, planning, db_path, serve):
-    """F261 D6: signing off closes the card without it, so no closed fold hides it."""
+def test_not_done_yet_shows_once_after_in_short_with_a_round(page, planning, db_path, serve):
+    """F449 D1: with a round, In short shows with nothing tapped and "Not done yet" once,
+    straight after it; no fold hides either."""
     _drawn(
         db_path,
         serve,
@@ -308,9 +309,13 @@ def test_not_done_yet_shows_with_a_rounds_fold_closed(page, planning, db_path, s
         done_check="- **Not yet:** the phone view.",
     )
     open_page(page, serve(), "/planning/f287")
-    assert not page.locator("#review .in-short").is_visible()
+    assert page.locator("#review .in-short").is_visible()
     assert page.locator("#review .not-done-yet").count() == 1
     assert page.locator("#review .not-done-yet").is_visible()
+    # straight after In short
+    below = "([a, b]) => a.getBoundingClientRect().bottom <= b.getBoundingClientRect().top"
+    places = [page.query_selector(s) for s in ("#review .in-short", "#review .not-done-yet")]
+    assert page.evaluate(below, places)
 
 
 @pytest.mark.parametrize("block", ["\n<!-- /runner report -->", ""])
@@ -1974,8 +1979,9 @@ def test_other_idea_plates_are_unchanged(planning, db_path, serve):
 
 def test_a_round_with_asked_shows_its_heading_and_quoted_messages(planning, db_path, serve):
     """F65 D3: with a round in the sheet, the review section starts with "Round N: what
-    changed since your comment", each message in asked quoted with its local time, then the
-    rest of the sheet under a closed fold."""
+    changed since your comment", each message in asked quoted with its local time. F449 D1,
+    D2: then the sections straight below, no fold around them, and the two folds say they
+    cover every round."""
     review = _drawn(
         db_path,
         serve,
@@ -1983,6 +1989,8 @@ def test_a_round_with_asked_shows_its_heading_and_quoted_messages(planning, db_p
         round_no=2,
         round="- Changed.",
         in_short="Short.",
+        changed="- A.\n- B.",
+        how_to_test="1. Open.",
         asked=[
             {
                 "at": "2026-10-09T08:12:00+00:00",
@@ -1997,8 +2005,10 @@ def test_a_round_with_asked_shows_its_heading_and_quoted_messages(planning, db_p
     review_text = _text(review)
     assert "The sign off button doesn't say what it does." in review_text
     assert "I'd also like to see the review." in review_text
-    # Rest of the sheet in a closed fold
-    assert "The whole card, as it is now" in _text(review)
+    # F449 D1: no fold around the sections; F449 D2: the two folds cover every round
+    assert "The whole card, as it is now" not in review_text
+    assert "What changed, all rounds 2 points" in review_text
+    assert "How to test, all rounds 1 step" in review_text
     assert 'class="fold"' in review
 
 
@@ -2052,9 +2062,8 @@ def test_a_round_shows_its_text_formatted_as_html(planning, db_path, serve):
 
 def test_needs_your_answer_is_open_and_visible_with_a_round(planning, db_path, serve, page):
     """F65 D8: with a round and decisions that asks something, "Needs your answer" is open,
-    after the round's text and before the closed "The whole card, as it is now" fold; a browser
-    test sees it with is_visible() while In short, inside the fold, is not visible until the
-    fold is opened."""
+    after the round's text. F449 D1: In short shows with nothing tapped, below it, and no
+    fold sits inside another."""
     _drawn(
         db_path,
         serve,
@@ -2063,6 +2072,9 @@ def test_needs_your_answer_is_open_and_visible_with_a_round(planning, db_path, s
         round="- Changed.",
         decisions="- **ADR 39:** accept `it`?",
         in_short="Short text.",
+        changed="- A.\n- B.",
+        how_to_test="1. Open.",
+        what_next="- **Factory:**\n  > An idea.",
     )
     # _drawn splits the key on "-", so the thread is "f65"
     open_page(page, serve(), "/planning/f65")
@@ -2071,22 +2083,31 @@ def test_needs_your_answer_is_open_and_visible_with_a_round(planning, db_path, s
     # drawn, its tags not shown as text
     assert page.locator(".needs-answer .sheet li").inner_text() == "ADR 39: accept it?"
     below = "([a, b]) => a.getBoundingClientRect().bottom <= b.getBoundingClientRect().top"
-    places = [page.query_selector(s) for s in (".round", ".needs-answer", "#review details")]
+    places = [page.query_selector(s) for s in (".round", ".needs-answer", "#review .in-short")]
     assert page.evaluate(below, places[:2]) and page.evaluate(below, places[1:])
-    # "In short" is inside the closed fold
-    assert not page.locator(".in-short").is_visible()
-    page.click("#review details > summary")
-    assert page.locator(".in-short").is_visible()
+    # F449 D1: In short shows with nothing tapped
+    assert page.locator("#review .in-short").is_visible()
+    # F449 D1: no fold of these sections sits inside another: every section fold is a direct
+    # child of the section; the ideas are one tap away, not two
+    assert page.evaluate(
+        "() => [...document.querySelectorAll('#review details.part')]"
+        ".every(e => e.parentElement.id === 'review')"
+    )
+    idea = page.locator("#review .idea")
+    assert not idea.is_visible()
+    page.click("#review summary:has-text('Ideas from this review')")
+    assert idea.is_visible()
 
 
-def test_sign_off_and_whole_review_stay_outside_the_fold(planning, db_path, serve, page):
-    """F65 D8: Sign off and "The whole review" show with the fold closed."""
+def test_sign_off_and_whole_review_show_with_every_fold_closed(planning, db_path, serve, page):
+    """F449 D1: Sign off and "The whole review" show with every fold closed, and with a round
+    In short shows too with nothing tapped."""
     sheet = {"round": "- Changed.", "round_no": 2, "in_short": "Short.", "how_to_test": "1. Try."}
     _write(
         db_path, lambda conn: metrics.upsert_milestone(conn, planning, "m4", signoff=dict(sheet))
     )
     open_page(page, serve(), "/planning/m4")
-    assert not page.locator("#review .in-short").is_visible()
+    assert page.locator("#review .in-short").is_visible()
     assert page.locator("#signoff-button").is_visible()
     assert page.locator("#review .whole").is_visible()
 

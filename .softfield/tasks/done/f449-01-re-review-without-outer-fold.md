@@ -31,3 +31,12 @@ D1 and D2 in `.softfield/cards/f449-i-don-t-get-the-whole.md`. The picture to bu
 - at 390 px, a review with a round doesn't scroll sideways
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 2569
+gate_failures: []
+tokens: 2586716
+```

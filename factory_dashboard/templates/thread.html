@@ -142,8 +142,9 @@
     {# F50 D2, D3: the review's sheet (the lead's Markdown, through _to_html), and Sign off on a
        ripe card: what was asked shows at once, on its way, and the button goes.
        F261: a short plate with folds for the rest.
-       F65 D3: when a round is written, "Round N" first, the rest in a fold.
-       F65 D8: "Needs your answer" outside the fold so it's visible at once. #}
+       F65 D3: when a round is written, "Round N" first.
+       F449 D1: no fold around the sections; with a round they show straight under Round N.
+       F65 D8: "Needs your answer" first, so it's visible at once. #}
     <section id="review" class="panel">
       <h2>The review</h2>
       {% if review.round_no %}
@@ -165,34 +166,26 @@
         <div class="sheet">{{ review.decisions | safe }}</div>
       </details>
       {% endif %}
-      {% set not_done_yet %}
-      {% if review.not_yet %}
-      <p class="not-done-yet"><b>Not done yet</b>
-      {% for line in review.not_yet %}<span>{{ line }}</span>{% endfor %}</p>
-      {% endif %}
-      {% endset %}
-      {% if review.round_no %}
-      {# F261 D6: never inside the fold, as signing off closes the card without it #}
-      {{ not_done_yet }}
-      <details>
-        <summary class="fold">The whole card, as it is now</summary>
-      {% endif %}
       {% if review.in_short %}
       <div class="in-short">
         <b>In short</b>
         <p>{{ review.in_short }}</p>
       </div>
       {% endif %}
-      {% if not review.round_no %}{{ not_done_yet }}{% endif %}
+      {# F449 D1: once, after In short, with or without a round #}
+      {% if review.not_yet %}
+      <p class="not-done-yet"><b>Not done yet</b>
+      {% for line in review.not_yet %}<span>{{ line }}</span>{% endfor %}</p>
+      {% endif %}
       {% if review.changed %}
       <details class="part">
-        <summary class="fold">What changed{% if review.changed_items %} <span class="gist">{{ review.changed_items }} point{{ "s" if review.changed_items != 1 }}</span>{% endif %}</summary>
+        <summary class="fold">What changed{{ ", all rounds" if review.round_no }}{% if review.changed_items %} <span class="gist">{{ review.changed_items }} point{{ "s" if review.changed_items != 1 }}</span>{% endif %}</summary>
         <div class="sheet">{{ review.changed | safe }}</div>
       </details>
       {% endif %}
       {% if review.how_to_test %}
       <details class="part">
-        <summary class="fold">How to test{% if review.steps %} <span class="gist">{{ review.steps }} step{{ "s" if review.steps != 1 }}</span>{% endif %}</summary>
+        <summary class="fold">How to test{{ ", all rounds" if review.round_no }}{% if review.steps %} <span class="gist">{{ review.steps }} step{{ "s" if review.steps != 1 }}</span>{% endif %}</summary>
         <div class="sheet">{{ review.how_to_test | safe }}</div>
       </details>
       {% endif %}
@@ -215,9 +208,6 @@
         <summary class="fold">Lessons and memory{% if review.lessons_gist %} <span class="gist">{{ review.lessons_gist }}</span>{% endif %}</summary>
         {{ review.memories | safe }}
         {% if review.lessons %}<div class="sheet">{{ review.lessons | safe }}</div>{% endif %}
-      </details>
-      {% endif %}
-      {% if review.round_no %}
       </details>
       {% endif %}
       {% if review.signing_off %}
