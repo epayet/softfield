@@ -15,8 +15,9 @@ from urllib.parse import quote
 from factory_dashboard import queries
 from factory_dashboard.queries import ago
 from runner import metrics, ticket_checks
+from runner.dependencies import UPDATES
 from runner.planner_job import REPORT_ITEM
-from runner.requests import CHANGE, PLANT, READ_REPORT, owners_words
+from runner.requests import CHANGE, PLANT, READ_REPORT, SEEN, owners_words
 from runner.tasks import short_key
 
 if TYPE_CHECKING:
@@ -324,6 +325,23 @@ def unread_reports(conn: sqlite3.Connection) -> set[tuple[str, str]]:
     return {(row[0], row[1]) for row in rows}
 
 
+def seen_items(conn: sqlite3.Connection) -> set[tuple[str, str, str]]:
+    """The (project, item's kind, subject) of each report or update the owner has seen and the
+    runner hasn't cleared yet: it leaves the desk at once."""
+    rows = conn.execute(
+        "SELECT p.name, r.kind, r.subject FROM owner_requests r"
+        " JOIN projects p ON p.id = r.project_id WHERE r.done IS NULL AND r.subject IS NOT NULL"
+    ).fetchall()
+    return {(name, SEEN[kind], subject) for name, kind, subject in rows if kind in SEEN}
+
+
+def item_text(item: sqlite3.Row) -> str:
+    """An owner item's line on the Overview and in its notice."""
+    if item["kind"] == REPORT:
+        return _week_of(item["subject"])
+    return str(item["text"] or item["subject"])
+
+
 @dataclass(frozen=True)
 class Need:
     id: str  # stable while the need is open, so notify.js tells a new one (f5-12)
@@ -334,6 +352,11 @@ class Need:
     subject: str | None = None
     project: str = ""
     on_its_way: bool = False  # the owner answered it; the runner takes it at its next pick
+
+    @property
+    def updated(self) -> str:
+        """When an update of the packages was made, in local time."""
+        return f"{datetime.fromisoformat(self.subject or '').astimezone():%a %-d %b %H:%M}"
 
 
 def needs_you(
@@ -359,12 +382,12 @@ def needs_you(
             (project,),
         )
     }
-    unread = unread_reports(conn)
+    seen = seen_items(conn)
     found = [
         Need(
             f"{project}/owner-{i['id']}",
             i["kind"],
-            _week_of(i["subject"]) if i["kind"] == REPORT else i["text"] or i["subject"],
+            item_text(i),
             # a stopped review is started again with its button, never a command (F97)
             None if i["kind"] == REVIEW_STOP else i["command"],
             None,
@@ -374,7 +397,7 @@ def needs_you(
         )
         for i in items
         # opening the report shows at once: the item goes while its request waits
-        if i["kind"] != REPORT or (project, i["subject"]) in unread
+        if (project, i["kind"], i["subject"]) not in seen
     ]
     stopped: dict[str, Running] = {}
     for job in jobs:
@@ -489,6 +512,7 @@ NEEDS_YOU = "Something needs you"
 _OVERVIEW_TITLES = {
     "adr": "A decision for you",
     REPORT: "A weekly report is in",
+    UPDATES: "Packages were updated",
     "push": "A push to GitHub waits",
     "blocked": "A ticket is blocked",
     "escalated": "A ticket is blocked",

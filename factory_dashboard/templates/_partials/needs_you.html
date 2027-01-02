@@ -19,8 +19,15 @@
         {% with name=need.project %}{% include "_partials/project_plate.html" %}{% endwith %}
         {# F59 D14: a new weekly report, until its week is opened #}
         {% if need.kind == "report" %}<b>A weekly report is in</b>{% endif %}
+        {# the owner, 2027-01-02: what a week's update changed, until they have seen it #}
+        {% if need.kind == "packages" %}<b>Packages were updated, {{ need.updated }}</b>{% endif %}
         <span>{{ need.text }}{% if need.ticket %} (<a class="mono" href="/tickets/{{ need.ticket }}{{ pq }}">{{ need.ticket }}</a>){% endif %}</span>
         {% if need.kind == "report" %}<a class="btn go" href="/reports/{{ need.subject }}{{ pq }}">Open it</a>{% endif %}
+        {% if need.kind == "packages" %}
+        <button type="button" class="btn go" hx-post="/requests" hx-swap="none"
+          hx-vals='{"kind": "read_update", "project": {{ need.project | tojson }}, "subject": {{ need.subject | tojson }}}'
+          hx-on::before-request="this.closest('li').remove()">Got it</button>
+        {% endif %}
         {% if need.command %}<code>{{ need.command }}</code>{% endif %}
         {# F97: a stopped review starts again from here; on its way (dashed orange, its note instead of the button) until the runner's next pick #}
         {% if need.kind == "review-stop" %}

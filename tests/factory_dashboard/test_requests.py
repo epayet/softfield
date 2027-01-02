@@ -99,6 +99,7 @@ PLANNING = [  # the planning room's six requests (f6 D1); the runner checks thei
     ("drop_ticket", "f11-01-a", None),  # F231 D1: a set-aside ticket
     ("split", "f307", None),  # F311 D2: a merged-away card back out
     ("read_report", "2026-12-07", None),  # F59 D14: the Reports page's own post, on load
+    ("read_update", "2027-01-09T09:00:00+00:00", None),  # the packages' update, seen
     ("reject", "f7/plan", None),  # F31 D2: won't do
     ("change", "41", '{"title": "Two queues", "thoughts": ""}'),  # F14 D1: a waiting plant's
     ("change", "41", '{"cancel": true}'),

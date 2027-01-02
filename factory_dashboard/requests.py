@@ -49,6 +49,7 @@ from runner.requests import (
     PROJECT_ORDER,
     QUEUE,
     READ_REPORT,
+    READ_UPDATE,
     REJECT,
     REMEMBER,
     REORDER,
@@ -119,6 +120,7 @@ KINDS = (
     SPLIT,
     TURN_DOWN,
     DROP_TICKET,
+    READ_UPDATE,
 )
 
 

@@ -2222,6 +2222,25 @@ def test_a_read_report_request_leaves_another_projects_item(repo):
     assert _items(repo) == [("report", "2026-12-07", None, True)]
 
 
+def test_a_read_update_request_clears_that_update_alone(repo):
+    """The owner saw that the packages were updated (2027-01-02)."""
+    at = "2027-01-09T09:00:00+00:00"
+    _item(repo, "packages", at)
+    _item(repo, "dependencies", "dependencies")  # an update dropped: another item
+    asked = _ask(repo, "read_update", at)
+    _apply(repo)
+    assert _request(repo, asked) == (NOW.isoformat(), f"the update of {at} is read")
+    assert [(k, open_) for k, _, _, open_ in _items(repo)] == [
+        ("packages", False),
+        ("dependencies", True),
+    ]
+    for subject in (at, "not-a-time", None):
+        again = _ask(repo, "read_update", subject)
+        _apply(repo)
+        said = f"the update of {subject} isn't on the desk: nothing to do"
+        assert _request(repo, again) == (NOW.isoformat(), said)
+
+
 # --- remember: a kept memory line written by the runner (F180 D3, ADR 59 item 3) -------------
 
 

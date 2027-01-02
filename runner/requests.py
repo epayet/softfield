@@ -19,6 +19,7 @@ from runner import (
     approvals,
     card_docs,
     config,
+    dependencies,
     dispatch,
     due_reviews,
     memory,
@@ -98,6 +99,9 @@ ARCHIVE = "archive"  # subject: the thread; value: on or off (the owner, 2026-10
 STAR = "star"  # subject: the card's short key; value: on or off (F333 D3)
 DISMISS = "dismiss"  # subject: a refused request's id; no value (F31 D9)
 READ_REPORT = "read_report"  # subject: a weekly report's Monday; no value (F59 D14)
+READ_UPDATE = "read_update"  # subject: a packages' update's item's own; no value
+# the requests that only clear what the owner has seen, each with its item's kind
+SEEN = {READ_REPORT: planner_job.REPORT_ITEM, READ_UPDATE: dependencies.UPDATES}
 # subject: a review's idea's id; value: {text, why}: the owner doesn't want it (F357 D1)
 TURN_DOWN, TURNED_DOWN = planner.TURN_DOWN, planner.TURNED_DOWN
 # no subject, no value, on the project's own row: its tickets wait, its planning goes (F124 D3)
@@ -408,11 +412,18 @@ def _read_report(conn: sqlite3.Connection, project_id: int, now: datetime, subje
         monday = date.fromisoformat(subject if isinstance(subject, str) else "").isoformat()
     except ValueError:
         return f"a read_report names its week by its Monday's date, not {subject!r}"
+    return _seen(conn, project_id, now, READ_REPORT, monday, "report")
+
+
+def _seen(
+    conn: sqlite3.Connection, project_id: int, now: datetime, kind: str, subject: object, what: str
+) -> str:
+    """The item a ``SEEN`` request names leaves the desk; one that isn't there is nothing to do."""
     for item in metrics.open_owner_items(conn, project_id):
-        if item["kind"] == planner_job.REPORT_ITEM and item["subject"] == monday:
+        if item["kind"] == SEEN[kind] and item["subject"] == subject:
             metrics.resolve_owner_item(conn, item["id"], now.isoformat())
-            return f"the report of {monday} is read"
-    return f"the report of {monday} isn't on the desk: nothing to do"
+            return f"the {what} of {subject} is read"
+    return f"the {what} of {subject} isn't on the desk: nothing to do"
 
 
 # --- change: a waiting plant or message edited or cancelled (F14 D1 to D4) --------------------
@@ -590,6 +601,8 @@ def _apply(
             return _dismiss(conn, project_id, now, subject)
         if kind == READ_REPORT:
             return _read_report(conn, project_id, now, subject)
+        if kind == READ_UPDATE:
+            return _seen(conn, project_id, now, kind, subject, "update")
         if kind == REJECT:
             return _reject(repo, conn, project_id, now, subject)
         if kind == CHANGE:

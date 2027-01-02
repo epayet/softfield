@@ -1,6 +1,8 @@
 import json
 import re
 import sqlite3
+import time
+from collections.abc import Iterator
 from datetime import timedelta
 from html import unescape
 from pathlib import Path
@@ -18,6 +20,7 @@ from tests.factory_dashboard.conftest import (
     OTHER,
     PROJECT,
     _at,
+    open_page,
     poll,
     write_allowance,
 )
@@ -2852,6 +2855,75 @@ def test_another_projects_report_gives_no_notice_once_its_read_report_is_asked(c
     finally:
         conn.close()
     assert "Week of 7 Dec" not in client.get("/live").text
+
+
+PACKAGES_AT = "2026-10-02T23:41:40+00:00"  # 00:41 on the 3rd in London
+PACKAGES_TEXT = "pi 1.12.0 → 1.13.0 and 21 more packages. Every check passed on them."
+
+
+def _update(db_path: Path) -> None:
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.upsert_owner_item(
+            conn, project, "packages", PACKAGES_AT, text=PACKAGES_TEXT, created=PACKAGES_AT
+        )
+    finally:
+        conn.close()
+
+
+@pytest.fixture
+def london(monkeypatch) -> Iterator[None]:
+    monkeypatch.setenv("TZ", "Europe/London")
+    time.tzset()
+    yield
+    monkeypatch.undo()
+    time.tzset()
+
+
+def test_an_update_of_the_packages_shows_in_needs_you_until_got_it(serve_between, db_path, london):
+    """The owner, 2027-01-02: told on the Overview as a new report is, in local time."""
+    client = serve_between()
+    _update(db_path)
+    for html in (client.get("/").text, client.get("/live").text):
+        [row] = [li for li in _needs_text(html).split("<li")[1:] if "21 more packages" in li]
+        assert "Packages were updated, Sat 3 Oct 00:41" in row
+        assert PACKAGES_TEXT in row
+        assert '"kind": "read_update"' in row and PACKAGES_AT in row
+    facts = re.search(r"data-notices='([^']*)'", client.get("/live").text)
+    assert facts
+    said = {n["title"]: n["body"] for n in json.loads(unescape(facts[1])).values()}
+    assert said["Packages were updated"] == PACKAGES_TEXT
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(conn, project, "read_update", PACKAGES_AT, None, NOW.isoformat())
+    finally:
+        conn.close()
+    for html in (client.get("/").text, client.get("/live").text):
+        assert "21 more packages" not in html
+
+
+def test_got_it_takes_the_update_away_at_once(page, serve_between, db_path):
+    _update(db_path)
+    client = serve_between()
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_page(page, client, "/")
+    row = page.locator("#needs-you li", has_text="Packages were updated")
+    assert row.is_visible()
+    assert page.evaluate("document.documentElement.scrollWidth") <= 390
+    with page.expect_response("**/requests") as sent:
+        row.get_by_role("button", name="Got it").click()
+    assert sent.value.status == 200
+    assert row.count() == 0
+    conn = metrics.open_db(db_path)
+    try:
+        [asked] = conn.execute(
+            "SELECT kind, subject FROM owner_requests WHERE done IS NULL AND kind = 'read_update'"
+        ).fetchall()
+    finally:
+        conn.close()
+    assert tuple(asked) == ("read_update", PACKAGES_AT)
 
 
 @pytest.mark.parametrize("page", ["/", "/away"])

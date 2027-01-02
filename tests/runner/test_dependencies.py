@@ -9,8 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from runner import dependencies, runs, self_update, session, tools
+from runner import dependencies, metrics, runs, self_update, session, tools
 from runner.checks import Check
+from runner.gitops import Git
 from tests.runner.conftest import git
 from tests.runner.test_loop import _config, _rows
 
@@ -295,3 +296,89 @@ def test_the_real_files_are_the_ones_the_update_writes():
         ["git", "check-ignore", ".venv"], cwd=root, capture_output=True, check=False
     )
     assert ignored.returncode == 0  # the copy's own, never in the commit
+
+
+# --- an update is said on the Overview (the owner, 2027-01-02) --------------------------------
+
+
+def _locks(python: dict[str, str], node: dict[str, str]) -> tuple[str, str]:
+    """A `uv.lock` and a `package-lock.json` of these versions."""
+    toml = "".join(f'[[package]]\nname = "{n}"\nversion = "{v}"\n' for n, v in python.items())
+    packages = {"": {"name": "softfield-tools"}}
+    packages |= {f"node_modules/{n}": {"version": v} for n, v in node.items()}
+    return toml, json.dumps({"packages": packages})
+
+
+def _updates(repo) -> list[dict[str, object]]:
+    found = [i for i in _rows(repo, "owner_items") if i["kind"] == dependencies.UPDATES]
+    return [i for i in found if i["resolved"] is None]
+
+
+@pytest.fixture
+def real_locks(repo, world, monkeypatch) -> None:
+    """``world`` with lock files that can be read, before and after the update."""
+    pi = tools.PACKAGES["pi"]
+    uv, npm = _locks({"fastapi": "0.169.1", "ruff": "0.16.0"}, {pi: "1.12.0", "ws": "8.1.0"})
+    (repo / "uv.lock").write_text(uv)
+    (repo / "runner" / "node" / "package-lock.json").write_text(npm)
+    git(repo, "commit", "-aqm", "real locks")
+    world.lock, after = _locks(
+        {"fastapi": "0.170.4", "ruff": "0.16.0"}, {pi: "1.13.0", "ws": "8.1.1"}
+    )
+    monkeypatch.setattr(
+        tools, "npm", lambda args, cwd: (cwd / "package-lock.json").write_text(after)
+    )
+
+
+def test_an_update_says_what_changed_on_the_desk_and_the_phone(
+    repo, real_locks, phone, monkeypatch
+):
+    _on(monkeypatch, "2027-01-09")
+    dependencies.check_dependencies(_session(repo))
+    [item] = _updates(repo)
+    assert item["text"] == (
+        "pi 1.12.0 → 1.13.0, Node 24.18.0 → 26.15.1, Python 3.14 → 3.15,"
+        " fastapi 0.169.1 → 0.170.4 and 1 more package. Every check passed on them."
+    )
+    assert item["subject"] == "2027-01-09T09:00:00+00:00"
+    assert phone == ["Packages were updated"]
+
+
+def test_the_next_update_takes_the_place_of_one_not_read(repo, real_locks, phone, monkeypatch):
+    s = _session(repo)
+    _on(monkeypatch, "2027-01-09")
+    dependencies.check_dependencies(s)
+    (repo / "runner" / "node" / ".node-version").write_text("26.15.0\n")
+    git(repo, "commit", "-aqm", "an older Node")
+    _on(monkeypatch, "2027-01-11")
+    dependencies.check_dependencies(s)
+    [item] = _updates(repo)
+    assert item["subject"] == "2027-01-11T09:00:00+00:00"
+    assert item["text"] == "Node 26.15.0 → 26.15.1. Every check passed on them."
+
+
+def test_a_week_that_changes_nothing_says_nothing(repo, real_locks, phone, monkeypatch):
+    s = _session(repo)
+    _on(monkeypatch, "2027-01-09")
+    dependencies.check_dependencies(s)
+    assert s.db is not None
+    metrics.resolve_machine_items(s.db, dependencies.UPDATES, "2027-01-09T10:00:00+00:00")
+    _on(monkeypatch, "2027-01-11")
+    dependencies.check_dependencies(s)
+    assert _updates(repo) == []
+    assert len(phone) == 1
+
+
+def test_a_long_update_names_the_first_eight_and_counts_the_rest(repo, world):
+    head = git(repo, "rev-parse", "main").strip()
+    before, _ = _locks({f"p{n}": "1.0" for n in range(1, 10)}, {})
+    after, _ = _locks({f"p{n}": "1.1" for n in range(1, 9)} | {"new": "2.0"}, {})
+    for text in (before, after):
+        (repo / "uv.lock").write_text(text)
+        git(repo, "commit", "-aqm", "a lock")
+    said = dependencies.what_changed(Git(repo), "main~1", "main")
+    # the new one and the one gone come in their place by name
+    assert said.startswith("new 2.0 (new), p1 1.0 → 1.1, p2 1.0 → 1.1")
+    assert said.endswith("p7 1.0 → 1.1 and 2 more packages")
+    # a lock that can't be read never stops the update
+    assert "fastapi" not in dependencies.what_changed(Git(repo), head, "main")

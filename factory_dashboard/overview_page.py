@@ -29,21 +29,20 @@ from factory_dashboard.meters import (
     reserve_switches,
 )
 from factory_dashboard.overview import (
-    REPORT,
     Need,
     Running,
-    _week_of,
     archived_projects,
     attempt_words,
     every_project,
     has_work,
+    item_text,
     live_runs,
     needs_you,
     notices,
     on_the_floor,
     ready_count,
     running_jobs,
-    unread_reports,
+    seen_items,
 )
 from factory_dashboard.queue import NO_PLAN, lit_plan
 from factory_dashboard.web import Db, Now, Project
@@ -160,6 +159,7 @@ def _phone_facts(
         card_titles = _card_titles(conn, project_id)
         proposals = planning._open_proposals(conn, project_id, now)
     notice_data = notices(open_needs, card_titles, project, proposals)
+    seen = seen_items(conn)
     # Cross-project notices: every other project's open items, prefixed with project name
     for name in names:
         if name == project:
@@ -170,7 +170,7 @@ def _phone_facts(
         other_items = [
             i
             for i in metrics.open_owner_items(conn, other_id)
-            if i["kind"] != REPORT or (name, i["subject"]) in unread_reports(conn)
+            if (name, i["kind"], i["subject"]) not in seen
         ]
         if not other_items:
             continue
@@ -180,7 +180,7 @@ def _phone_facts(
                 Need(
                     f"owner-{i['id']}",
                     i["kind"],
-                    _week_of(i["subject"]) if i["kind"] == REPORT else i["text"] or i["subject"],
+                    item_text(i),
                     i["command"],
                     None,
                     i["subject"],

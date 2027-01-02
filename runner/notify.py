@@ -34,12 +34,14 @@ REVIEW_STOP = "A review stopped"
 DECISION = "A ticket needs your decision"
 RESERVE = "Claude's reserve: your choice"
 REPORT = "A weekly report is in"
+PACKAGES = "Packages were updated"
 OTHER = "Something needs you"
 # Each owner item's kind (runner/owner.py, runner/loop.py, runner/approvals.py,
 # runner/planner_job.py): its words, and whether it opens its card's thread rather than the
 # Overview (item 1); a report opens its week's page (`item_message`)
 _KINDS = {
     "report": (REPORT, False),
+    "packages": (PACKAGES, False),
     "planning": (REPLY, True),
     "signoff": (SIGNOFF, True),
     "review-stop": (REVIEW_STOP, True),

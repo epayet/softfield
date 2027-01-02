@@ -12,6 +12,7 @@ import re
 import shutil
 import sqlite3
 import tempfile
+import tomllib
 from pathlib import Path
 
 from runner import metrics, notify, self_update, session, tools
@@ -21,12 +22,15 @@ from runner.procs import run_bounded
 from runner.session import RUNNER_AGENT, Session, doing
 
 KIND = SUBJECT = "dependencies"  # the desk item, one for the machine
+UPDATES = "packages"  # the item that says what an update changed; its subject: when, in UTC
 UPDATED = "dependencies:"  # `metrics.once` names: a week's update
 BROUGHT = "tools:"  # and a day's try at bringing the programs
 TIMEOUT = 600  # seconds, each command
 NODE = Path("runner") / "node"
 MESSAGE = "The week's updates of what Softfield depends on"
 ERROR_MAX = 300  # characters
+NAMED = 8  # packages an update's item names; the rest are counted
+PROGRAMS = {"pi": "pi", "opencode": "OpenCode", "copilot": "Copilot"}
 
 
 class Offline(Exception):
@@ -78,6 +82,7 @@ def _weekly(s: Session, db: sqlite3.Connection) -> None:
     year, week, _ = at.date().isocalendar()
     if not metrics.once(db, f"{UPDATED}{year}-{week:02}", at.isoformat()):
         return
+    before = s.git.head()
     with doing(s, "updating what Softfield depends on"):
         try:
             words = update(s.repo, s.cfg.gate_timeout)
@@ -89,6 +94,73 @@ def _weekly(s: Session, db: sqlite3.Connection) -> None:
             return
     _say(s, words)
     metrics.resolve_machine_items(db, KIND, session.now().isoformat())
+    _tell_updated(s, db, before)
+
+
+def _tell_updated(s: Session, db: sqlite3.Connection, before: str) -> None:
+    """The Overview and the phone say what an update changed, as they do a new report (the owner,
+    2027-01-02). One the owner hasn't read yet gives its place to the newer."""
+    after = s.git.head()
+    if s.project_id is None or after == before:
+        return
+    at = session.now().isoformat()
+    text = f"{what_changed(s.git, before, after)}. Every check passed on them."
+    metrics.resolve_machine_items(db, UPDATES, at)
+    metrics.upsert_owner_item(db, s.project_id, UPDATES, at, text=text, created=at)
+    session._notify(s, *notify.item_message(UPDATES, at))
+
+
+def what_changed(git: Git, before: str, after: str) -> str:
+    """The versions between two commits, in words: the programs, Node, Python and Softfield's own
+    packages by name, up to ``NAMED``; the others, and what the programs bring, as a count."""
+    old, new = _versions(git, before), _versions(git, after)
+    named = [
+        f"{name} {old[name]} → {new[name]}" if name in old and name in new
+        else f"{name} {new[name]} (new)" if name in new
+        else f"{name} (gone)"
+        for name in dict.fromkeys([*PROGRAMS.values(), "Node", "Python", *sorted(old | new)])
+        if old.get(name) != new.get(name)
+    ]  # fmt: skip
+    theirs, ours = _brought(git, before), _brought(git, after)
+    brought = sum(theirs.get(name) != ours.get(name) for name in theirs | ours)
+    more = len(named[NAMED:]) + brought
+    words = ", ".join(named[:NAMED])
+    if not more:
+        return words
+    count = f"{more} more package{'s' if more != 1 else ''}"
+    return f"{words} and {count}" if words else count
+
+
+def _versions(git: Git, commit: str) -> dict[str, str]:
+    """What an update's item names, at ``commit``."""
+    try:
+        listed = tomllib.loads(git.run("show", f"{commit}:uv.lock")).get("package", [])
+    except ValueError:  # a lock that can't be read is no reason to stop
+        listed = []
+    found = {p["name"]: p["version"] for p in listed if "version" in p}
+    locked = _locked(git, commit)
+    found |= {
+        word: locked[package]
+        for name, word in PROGRAMS.items()
+        if (package := f"node_modules/{tools.PACKAGES[name]}") in locked
+    }
+    found["Node"] = git.run("show", f"{commit}:{NODE}/.node-version").strip()
+    found["Python"] = git.run("show", f"{commit}:.python-version").strip()
+    return found
+
+
+def _brought(git: Git, commit: str) -> dict[str, str]:
+    """What the three programs bring, at ``commit``, without the three."""
+    ours = {f"node_modules/{package}" for package in tools.PACKAGES.values()}
+    return {name: v for name, v in _locked(git, commit).items() if name not in ours}
+
+
+def _locked(git: Git, commit: str) -> dict[str, str]:
+    try:
+        lock = json.loads(git.run("show", f"{commit}:{NODE}/package-lock.json"))
+    except ValueError:
+        return {}
+    return {name: p["version"] for name, p in lock.get("packages", {}).items() if "version" in p}
 
 
 def _tell(s: Session, db: sqlite3.Connection, why: str) -> None:
