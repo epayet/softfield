@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>F490 mock-up: a starred card says it once</title>
+<style>
+  /* The dashboard's own tokens (factory_dashboard/static/dashboard.css), dark theme */
+  :root {
+    color-scheme: dark;
+    --floor: #12161b; --bay: #181e25; --plate: #1f2730; --grid: #222b34; --rule: #303b47;
+    --fg: #dfe4e8; --ink-2: #b4bec8; --muted: #8794a2;
+    --hazard: #f2b10a; --hazard-ink: #1a1405; --opus: #ff9640; --qwen: #8ccf62; --good: #5fd17a;
+    --star: #ff6fb1; --star-ink: #2a0b1a; --star-wash: #2b1a24;
+    --stripe: repeating-linear-gradient(-45deg, var(--hazard) 0 6px, transparent 6px 12px);
+    --notch: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 0 100%);
+    --display: "Chakra Petch", "Bahnschrift", "DIN Alternate", system-ui, sans-serif;
+    --body: "Barlow", "Segoe UI", system-ui, sans-serif;
+    --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--floor); color: var(--fg); font: 15px/1.5 var(--body); padding: 16px; }
+  h1 { font: 700 20px var(--display); letter-spacing: .04em; text-transform: uppercase; margin: 0 0 4px; }
+  .lede, .notes { color: var(--ink-2); max-width: 760px; margin: 0 0 10px; }
+  .notes { padding-left: 20px; margin-top: 10px; }
+  .size { font: 600 13px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); margin: 24px 0 8px; }
+  .switch { display: inline-flex; border: 1px solid var(--rule); }
+  .switch button { font: 600 13px var(--display); letter-spacing: .06em; text-transform: uppercase; min-height: 44px; padding: 0 18px;
+    background: var(--bay); color: var(--muted); border: 0; cursor: pointer; }
+  .switch button[aria-pressed="true"] { background: var(--hazard); color: var(--hazard-ink); }
+  .which { font: 600 12px var(--mono); color: var(--ink-2); margin: 0 0 6px; }
+  .phones { display: grid; gap: 20px; grid-template-columns: minmax(0, 390px); }
+  .wides { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); }
+  .scroll { overflow-x: auto; }
+  .wide { min-width: 760px; max-width: 900px; }
+  .changed { outline: 1px dashed var(--good); outline-offset: -4px; }   /* the mark of a change */
+  .key-mark { outline: 1px dashed var(--good); padding: 0 5px; }
+  @media (min-width: 860px) {
+    .switch { display: none; }
+    .phones { grid-template-columns: 390px 390px; }
+  }
+  @media (max-width: 859px) {
+    body[data-show="today"] [data-version="proposed"], body[data-show="proposed"] [data-version="today"] { display: none; }
+  }
+
+  /* ---- the desk as drawn today (dashboard.css) ---- */
+  .panel { background: var(--bay); border: 1px solid var(--rule); padding: 0 14px 12px; min-width: 0; }
+  .panel > h2 { margin: 0 -14px 12px; padding: 7px 14px; background: var(--plate); font: 600 14px var(--display); letter-spacing: .1em; text-transform: uppercase; }
+  .desk-group { display: flex; flex-direction: column; gap: 6px; }
+  .group-head { margin: 0; font: 600 11px var(--display); letter-spacing: .1em; text-transform: uppercase; color: var(--qwen); display: flex; align-items: center; gap: 8px; }
+  .group-head::before { content: ""; width: 10px; height: 2px; background: var(--hazard); }
+  .split { font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; margin: 2px 0; }
+  .split[data-split="starred"] { color: var(--star); }
+  .split::after { content: ""; flex: 1; border-top: 1px solid var(--rule); }
+  .star-row { display: flex; gap: 6px; align-items: stretch; }
+  .star-row > .desk-item, .star-row > .desk-box { flex: 1; min-width: 0; }
+  .star-btn { order: -1; flex: 0 0 44px; min-width: 44px; min-height: 44px; display: grid; place-items: center; font: 600 20px var(--display);
+    background: var(--plate); color: var(--ink-2); border: 1px solid var(--rule); clip-path: var(--notch); }
+  .starred > .star-btn { background: var(--star); color: var(--star-ink); border-color: var(--star); }
+  .desk-item { display: flex; flex-direction: column; padding: 7px 9px 7px 12px; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid var(--ink-2); min-height: 44px; }
+  .desk-box { position: relative; display: flex; flex-direction: column; background: var(--plate); border: 1px solid var(--rule); border-left: 3px solid var(--ink-2); }
+  .desk-box::before, .desk-box::after { content: ""; position: absolute; right: -1px; width: 8px; height: 8px; border: 0 solid var(--ink-2); }
+  .desk-box::before { top: -1px; border-width: 2px 2px 0 0; }
+  .desk-box::after { bottom: -1px; border-width: 0 2px 2px 0; }
+  .starred > .desk-item, .starred > .desk-box { border-left: 4px solid var(--star); background: linear-gradient(90deg, var(--star-wash), var(--plate) 60%); }
+  .desk-box > .desk-item { border: 0; background: none; }
+  .star-stamp { font: 600 10.5px var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--star); }
+  .desk-title { font-size: 14px; overflow-wrap: anywhere; }
+  .desk-words { font: 11.5px var(--mono); color: var(--muted); overflow-wrap: anywhere; }
+  .desk-since { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 3px 0 2px; padding: 3px 8px 3px 16px; position: relative; background: var(--bay); border: 1px solid var(--rule); font: 12px/1.4 var(--mono); color: var(--ink-2); }
+  .desk-since::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: var(--stripe); }
+  .desk-since b { font: 700 10.5px var(--display); letter-spacing: .12em; text-transform: uppercase; }
+  .desk-since .who { color: var(--opus); font-weight: 600; }
+  .parts { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 9px 8px 12px; }
+  .part { font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 8px; background: var(--bay); border: 1px solid var(--rule); }
+  .part small { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
+  /* the rule of 700 px and up: a row with only a title and its words is one line */
+  .wide .desk-item.line { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+  .wide .desk-item.line > .desk-title { min-width: 0; }
+  .wide .desk-item.line > .desk-words { flex: 0 0 auto; max-width: 60%; text-align: right; }
+</style>
+</head>
+<body data-show="proposed">
+<h1>F490: a starred card says it once</h1>
+<p class="lede">"To sign off" on the Planning page's desk, with its cards as they stood on 2 Jan 2027.</p>
+<div class="switch" role="group" aria-label="Which version">
+  <button type="button" data-show="today" aria-pressed="false">Today</button>
+  <button type="button" data-show="proposed" aria-pressed="true">Proposed</button>
+</div>
+<ul class="notes">
+  <li><span class="key-mark">Dashed green</span> marks each row that changes: its own "★ Starred" is gone.</li>
+  <li>The "★ Starred" heading, the star button, the pink side and the pink tint stay.</li>
+  <li>On a wide screen, a starred row with only a title and its words becomes one line, as the rows under "The rest" are.</li>
+</ul>
+
+<p class="size">Phone</p>
+<div class="phones">
+  <div data-version="today">
+    <p class="which">Today</p>
+    <section class="panel"><h2>Your desk · 7</h2>
+      <div class="desk-group">
+        <h3 class="group-head">To sign off · 7</h3>
+        <p class="split" data-split="starred">★ Starred</p>
+        <span class="star-row starred"><span class="desk-item"><span class="star-stamp">★ Starred</span><span class="desk-title">Projects on any main branch, in any language</span><span class="desk-words">reviewed 9.3 days ago</span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-item"><span class="star-stamp">★ Starred</span><span class="desk-title">Add pictures to a plant or a thread message</span><span class="desk-words">reviewed 4.3 days ago</span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-box"><span class="desk-item"><span class="star-stamp">★ Starred</span><span class="desk-title">Fewer commits: the runner's bookkeeping stops filling main's history</span><span class="desk-since"><b>Since the review</b> <span><span class="who">the lead replied</span> 4.3 days ago · its plan waits for your approval</span></span><span class="desk-words">reviewed 6.6 days ago · 12 key points</span></span><span class="parts"><span class="part">ADR 70<small>7 key points</small></span><span class="part">mock-up<small>2 key points</small></span><span class="part">plan<small>3 key points</small></span></span></span><span class="star-btn">★</span></span>
+        <p class="split" data-split="rest">The rest</p>
+        <span class="star-row"><span class="desk-box"><span class="desk-item"><span class="desk-title">A review says the lines added and removed, and links its commits on GitHub</span><span class="desk-since"><b>Since the review</b> <span><span class="who">the lead replied</span> 4.3 days ago · its plan waits for your approval</span></span><span class="desk-words">reviewed 5.3 days ago · 16 key points</span></span><span class="parts"><span class="part">ADR 69<small>7 key points</small></span><span class="part">mock-up<small>2 key points</small></span><span class="part">plan<small>2 key points</small></span><span class="part">seed<small>5 key points</small></span></span></span><span class="star-btn">☆</span></span>
+      </div>
+    </section>
+  </div>
+  <div data-version="proposed">
+    <p class="which">Proposed</p>
+    <section class="panel"><h2>Your desk · 7</h2>
+      <div class="desk-group">
+        <h3 class="group-head">To sign off · 7</h3>
+        <p class="split" data-split="starred">★ Starred</p>
+        <span class="star-row starred"><span class="desk-item changed"><span class="desk-title">Projects on any main branch, in any language</span><span class="desk-words">reviewed 9.3 days ago</span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-item changed"><span class="desk-title">Add pictures to a plant or a thread message</span><span class="desk-words">reviewed 4.3 days ago</span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-box changed"><span class="desk-item"><span class="desk-title">Fewer commits: the runner's bookkeeping stops filling main's history</span><span class="desk-since"><b>Since the review</b> <span><span class="who">the lead replied</span> 4.3 days ago · its plan waits for your approval</span></span><span class="desk-words">reviewed 6.6 days ago · 12 key points</span></span><span class="parts"><span class="part">ADR 70<small>7 key points</small></span><span class="part">mock-up<small>2 key points</small></span><span class="part">plan<small>3 key points</small></span></span></span><span class="star-btn">★</span></span>
+        <p class="split" data-split="rest">The rest</p>
+        <span class="star-row"><span class="desk-box"><span class="desk-item"><span class="desk-title">A review says the lines added and removed, and links its commits on GitHub</span><span class="desk-since"><b>Since the review</b> <span><span class="who">the lead replied</span> 4.3 days ago · its plan waits for your approval</span></span><span class="desk-words">reviewed 5.3 days ago · 16 key points</span></span><span class="parts"><span class="part">ADR 69<small>7 key points</small></span><span class="part">mock-up<small>2 key points</small></span><span class="part">plan<small>2 key points</small></span><span class="part">seed<small>5 key points</small></span></span></span><span class="star-btn">☆</span></span>
+      </div>
+    </section>
+  </div>
+</div>
+
+<p class="size">Wide screen</p>
+<div class="wides">
+  <div data-version="today">
+    <p class="which">Today</p>
+    <div class="scroll"><section class="panel wide"><h2>Your desk · 7</h2>
+      <div class="desk-group">
+        <h3 class="group-head">To sign off · 7</h3>
+        <p class="split" data-split="starred">★ Starred</p>
+        <span class="star-row starred"><span class="desk-item"><span class="star-stamp">★ Starred</span><span class="desk-title">Projects on any main branch, in any language</span><span class="desk-words">reviewed 9.3 days ago</span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-item"><span class="star-stamp">★ Starred</span><span class="desk-title">Add pictures to a plant or a thread message</span><span class="desk-words">reviewed 4.3 days ago</span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-box"><span class="desk-item"><span class="star-stamp">★ Starred</span><span class="desk-title">Fewer commits: the runner's bookkeeping stops filling main's history</span><span class="desk-since"><b>Since the review</b> <span><span class="who">the lead replied</span> 4.3 days ago · its plan waits for your approval</span></span><span class="desk-words">reviewed 6.6 days ago · 12 key points</span></span><span class="parts"><span class="part">ADR 70<small>7 key points</small></span><span class="part">mock-up<small>2 key points</small></span><span class="part">plan<small>3 key points</small></span></span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-item"><span class="star-stamp">★ Starred</span><span class="desk-title">How it works: a short, current page for someone who has just read the README</span><span class="desk-words">reviewed 7.4 h ago</span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-item"><span class="star-stamp">★ Starred</span><span class="desk-title">The "Last hours" plate says Claude may use its whole reserve, in one line</span><span class="desk-words">reviewed 4.3 days ago</span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-item"><span class="star-stamp">★ Starred</span><span class="desk-title">Signing a card off also closes its conversation when nothing in it waits</span><span class="desk-words">reviewed 8.9 h ago</span></span><span class="star-btn">★</span></span>
+      </div>
+    </section></div>
+  </div>
+  <div data-version="proposed">
+    <p class="which">Proposed</p>
+    <div class="scroll"><section class="panel wide"><h2>Your desk · 7</h2>
+      <div class="desk-group">
+        <h3 class="group-head">To sign off · 7</h3>
+        <p class="split" data-split="starred">★ Starred</p>
+        <span class="star-row starred"><span class="desk-item line changed"><span class="desk-title">Projects on any main branch, in any language</span><span class="desk-words">reviewed 9.3 days ago</span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-item line changed"><span class="desk-title">Add pictures to a plant or a thread message</span><span class="desk-words">reviewed 4.3 days ago</span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-box changed"><span class="desk-item"><span class="desk-title">Fewer commits: the runner's bookkeeping stops filling main's history</span><span class="desk-since"><b>Since the review</b> <span><span class="who">the lead replied</span> 4.3 days ago · its plan waits for your approval</span></span><span class="desk-words">reviewed 6.6 days ago · 12 key points</span></span><span class="parts"><span class="part">ADR 70<small>7 key points</small></span><span class="part">mock-up<small>2 key points</small></span><span class="part">plan<small>3 key points</small></span></span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-item line changed"><span class="desk-title">How it works: a short, current page for someone who has just read the README</span><span class="desk-words">reviewed 7.4 h ago</span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-item line changed"><span class="desk-title">The "Last hours" plate says Claude may use its whole reserve, in one line</span><span class="desk-words">reviewed 4.3 days ago</span></span><span class="star-btn">★</span></span>
+        <span class="star-row starred"><span class="desk-item line changed"><span class="desk-title">Signing a card off also closes its conversation when nothing in it waits</span><span class="desk-words">reviewed 8.9 h ago</span></span><span class="star-btn">★</span></span>
+      </div>
+    </section></div>
+  </div>
+</div>
+
+<script>
+  (() => {
+    const buttons = document.querySelectorAll(".switch button");
+    buttons.forEach((button) => button.addEventListener("click", () => {
+      document.body.dataset.show = button.dataset.show;
+      buttons.forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+    }));
+  })();
+</script>
+</body>
+</html>
