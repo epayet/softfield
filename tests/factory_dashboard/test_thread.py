@@ -1095,7 +1095,7 @@ def test_while_the_lead_writes_the_threads_reply_the_box_takes_notes(planning, d
     message says the lead reads it after this reply, with Edit and Cancel it."""
     client = _line(serve, db_path, planning)
     html = _thread(client, "f84")
-    assert '<p id="waiting" class="writing"' in html
+    assert '<p id="waiting" class="at-work lead"' in html
     _note_box(html)
     assert _sent_line(html, "When?") == "Sent · the lead reads it after this reply"
     [said] = [m for m in _said(html) if "When?" in m]
@@ -1110,7 +1110,7 @@ def test_a_thread_in_line_has_the_note_box_and_its_message_waits_for_the_runner(
     writing F85's, so its message still waits for the runner's next pick."""
     client = _line(serve, db_path, planning)
     html = _thread(client, "f85")
-    assert '<p id="waiting"' in html and '<p id="waiting" class="writing"' not in html
+    assert '<p id="waiting"' in html and '<p id="waiting" class="at-work lead"' not in html
     _note_box(html)
     assert _sent_line(html, "When?") == "Sent · the runner picks it up at its next pick"
 

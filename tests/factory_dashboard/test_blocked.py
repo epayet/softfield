@@ -3,6 +3,7 @@ its own, and what the lead was asked and answered (``get_blocked_info``, the tic
 facts). Shared helpers stay in ``test_planning``; the page's buttons are ``test_tickets``'."""
 
 import re
+import sqlite3
 from datetime import timedelta
 from html import unescape
 from pathlib import Path
@@ -13,7 +14,7 @@ import pytest
 from factory_dashboard.blocked import BlockedFacts, get_blocked_info
 from factory_dashboard.planning import desk, waiting_for_you
 from runner import metrics
-from tests.factory_dashboard.conftest import NOW, PROJECT, _at, open_page, token_colour
+from tests.factory_dashboard.conftest import NOW, OPUS, PROJECT, _at, open_page, token_colour
 from tests.factory_dashboard.test_planning import (
     FIRST,
     LOOK,
@@ -454,6 +455,40 @@ def test_while_the_lead_looks_the_box_is_dashed_and_not_counted(planning, db_pat
     box = _f9_box(_page(serve()))
     assert box.startswith('<article class="desk-box on-its-way is-blocked">')
     assert len(_lines(box)) == 1
+
+
+@pytest.mark.parametrize("starred", [False, True])
+def test_a_box_keeps_its_red_side_while_the_lead_looks(page, planning, db_path, serve, starred):
+    """F480 D4: the lead's look at a blocked ticket is framed as work, but its left side stays
+    red."""
+    project = _blocked_with_a_fix(db_path, replied=False)
+    client = serve()
+
+    def write(conn: sqlite3.Connection) -> None:
+        run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-113500'").fetchone()
+        row = metrics.queue_job(
+            conn, project, "planner", "f9", "a ticket blocked on F9", NOW.isoformat()
+        )
+        job = metrics.start_job(
+            conn,
+            run["id"],
+            ticket_id=None,
+            milestone_id=None,
+            role="planner",
+            agent=OPUS,
+            attempt=1,
+            started=_at(timedelta(minutes=2)),
+        )
+        conn.execute("UPDATE work_queue SET started_job = ? WHERE id = ?", (job, row))
+        if starred:
+            metrics.set_thread_starred(conn, _f9_thread(conn, project), NOW.isoformat())
+
+    _write(db_path, write)
+    open_page(page, client, "/planning")
+    box = page.locator(".desk-box.is-blocked.at-work")
+    assert box.locator(".now-tag").is_visible()
+    edge = "e => { const s = getComputedStyle(e); return [s.borderLeftColor, s.borderTopColor]; }"
+    assert box.evaluate(edge) == [token_colour(page, "--fail"), token_colour(page, "--opus")]
 
 
 def test_two_blocked_tickets_of_one_card_make_two_lines(planning, db_path, db, serve):

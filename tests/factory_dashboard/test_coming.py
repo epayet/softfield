@@ -26,7 +26,6 @@ from tests.factory_dashboard.conftest import (
     OPUS,
     ORIGIN,
     PROJECT,
-    STATIC,
     _at,
     open_page,
     poll,
@@ -2055,7 +2054,7 @@ def _boxes(html: str) -> list[tuple[str, str, bool]]:
     """The thread boxes waiting for the lead, in order, from "Your answers wanted": (thread,
     text, drawn as the one being written)."""
     return [
-        (thread, _text(body), "writing" in attrs)
+        (thread, _text(body), "at-work" in attrs)
         for thread, attrs, body in re.findall(
             r'<a href="/planning/([^"?]+)[^"]*" class="desk-item on-its-way-item([^"]*)">(.*?)</a>',
             _groups(html)["answers"],
@@ -2068,7 +2067,7 @@ def test_coming_puts_the_reply_being_written_first_and_the_others_in_line(planni
     """F84 D3, D4: only f84's box, whose row the running planner job started, says "writing";
     f85 and f86 say their place in line, with no guessed time."""
     client = _line(serve, db_path, planning)
-    writing = "Writing now f84 the lead is writing this reply · 2 min in"
+    writing = "Working now f84 the lead is writing this reply · 2 min in"
     assert _boxes(_page(client)) == [
         ("f84", writing, True),
         ("f85", "f85 next, after F84's reply", False),
@@ -2082,7 +2081,7 @@ def test_a_row_not_started_never_says_writing(planning, db_path, serve):
     _write(db_path, lambda conn: conn.execute("UPDATE work_queue SET started_job = NULL"))
     boxes = _boxes(_page(client))
     assert [b[0] for b in boxes] == ["f84", "f85", "f86"]
-    assert not any(writing or "writing" in text for _, text, writing in boxes)
+    assert not any(at_work or "writing" in text for _, text, at_work in boxes)
     assert boxes[0][1] == "f84 next, after the lead's reply"
     for thread in ("f84", "f85", "f86"):
         assert "writing" not in _text(_thread(client, thread))
@@ -2091,7 +2090,7 @@ def test_a_row_not_started_never_says_writing(planning, db_path, serve):
 def test_a_look_at_a_blocked_ticket_says_so(planning, db_path, serve):
     client = _line(serve, db_path, planning, reason="a ticket blocked on F84")
     first = _boxes(_page(client))[0][1]
-    assert first.startswith("Writing now f84 the lead is looking at the blocked ticket · 2 min in")
+    assert first.startswith("Working now f84 the lead is looking at the blocked ticket · 2 min in")
     assert "writing this reply" not in first
 
 
@@ -2109,15 +2108,12 @@ def test_each_thread_page_says_its_place_or_that_it_is_being_written(planning, d
     client = _line(serve, db_path, planning)
     f86 = _thread(client, "f86")
     assert "Next for the lead · 3rd in line" in _text(f86)
-    assert '<p id="waiting" class="writing"' not in f86
+    assert '<p id="waiting" class="at-work lead"' not in f86
+    assert "Working now" not in _text(f86)
     f84 = _thread(client, "f84")
-    writing = "Next for the lead · the lead is writing this reply · 2 min in"
-    assert writing in _text(f84)
-    assert '<p id="waiting" class="writing"' in f84
-    # the words in Opus's ink, darkened in the light theme to read on a pale bay (f81-05: the
-    # stylesheet colours .writing)
-    css = (STATIC / "dashboard.css").read_text()
-    assert ".thread-page #waiting.writing { color: var(--opus-ink); }" in css
+    assert '<p id="waiting" class="at-work lead"' in f84
+    [line] = re.findall(r'<p id="waiting"[^>]*>(.*?)</p>', f84, re.S)
+    assert _text(line) == "Working now the lead is writing this reply · 2 min in"
 
 
 def test_the_tile_names_the_reply_being_written_and_the_line_after_it(planning, db_path, serve):
@@ -2125,7 +2121,7 @@ def test_the_tile_names_the_reply_being_written_and_the_line_after_it(planning, 
     html = _page(_line(serve, db_path, planning))
     tile = _tile(html, "factory-now")
     assert "Running f1-04-live" in tile
-    assert "Writing now: F84, f84 · 2 min in" in tile
+    assert "Working now F84, f84 · 2 min in" in tile
     assert "Then 2 replies in line." in tile
     assert "Your next reply" not in tile
     assert '<a class="key" href="/planning/f84">F84</a>' in html
@@ -2143,6 +2139,91 @@ def test_no_guessing_phrases_with_earlier_replies_and_one_being_written(planning
         assert not re.search(r"about \d|any minute now|\bleft\b", words), words
     assert "writing-bar" not in html
     assert "usual length" not in html
+
+
+_LOOK_OF = """e => { const s = getComputedStyle(e); return {
+    left: [s.borderLeftWidth, s.borderLeftStyle, s.borderLeftColor],
+    top: s.borderTopStyle, ground: s.backgroundColor, glow: s.boxShadow}; }"""
+
+
+def _queue_look(page) -> dict[str, Any]:
+    """How the queue page's row at work for the lead is drawn, by the same stylesheet."""
+    page.evaluate(
+        "() => document.body.insertAdjacentHTML('beforeend', '<div class=\"queue-page\">"
+        '<ol class="rows"><li class="at-work lead" id="probe">x</li></ol></div>\')'
+    )
+    look: dict[str, Any] = page.locator("#probe").evaluate(_LOOK_OF)
+    page.evaluate("() => document.querySelector('#probe').closest('.queue-page').remove()")
+    return look
+
+
+def _framed(page, selector: str) -> None:
+    """``selector`` is drawn as the queue's row at work, closed all round, with its tag."""
+    queue = _queue_look(page)
+    assert queue["left"][:2] == ["6px", "solid"] and queue["glow"] != "none"
+    look = page.locator(selector).evaluate(_LOOK_OF)
+    assert {k: look[k] for k in ("left", "ground", "glow")} == {
+        k: queue[k] for k in ("left", "ground", "glow")
+    }
+    assert look["top"] == "solid"
+    tag = page.locator(f"{selector} .now-tag")
+    assert tag.is_visible()
+    assert tag.text_content() == "Working now"
+
+
+@pytest.mark.parametrize(
+    ("boxed", "starred"), [(False, False), (True, False), (False, True), (True, True)]
+)
+def test_the_row_being_written_is_framed_as_the_queues_work(
+    page, planning, db_path, serve, boxed, starred
+):
+    """F480 D3, D4: f84's row, plain, boxed with an open proposal or starred, has the queue's
+    frame, tint and tag over its dashes and the star's pink side; f85's stays dashed, untagged."""
+    client = _line(serve, db_path, planning)
+
+    def write(conn: sqlite3.Connection) -> None:
+        before = _at(timedelta(hours=1))
+        thread = metrics.planner_thread(conn, planning, "f84", before)["id"]
+        if boxed:
+            proposal = {"id": "a", "kind": "plan", "title": "P", "key_points": []}
+            metrics.add_planner_message(
+                conn, thread, "lead", before, "A plan.", proposals=[proposal]
+            )
+        if starred:
+            metrics.set_thread_starred(conn, thread, before)
+
+    _write(db_path, write)
+    open_page(page, client, "/planning")
+    row = (
+        '#desk .desk-box:has(a.desk-item[href^="/planning/f84"])'
+        if boxed
+        else '#desk a.desk-item[href^="/planning/f84"]'
+    )
+    _framed(page, row)
+    assert page.locator(f"{row} .star-stamp").count() == int(starred)
+    waiting = page.locator('#desk a.desk-item[href^="/planning/f85"]')
+    assert waiting.evaluate("e => getComputedStyle(e).borderTopStyle") == "dashed"
+    assert page.locator("#desk .now-tag").count() == 1
+    assert page.locator("#factory-now .now-tag").is_visible()
+
+
+def test_the_conversation_being_answered_is_framed_as_the_queues_work(
+    page, planning, db_path, serve
+):
+    """F480 D3: f84's line has the tag and the words in the queue's frame."""
+    open_page(page, _line(serve, db_path, planning), "/planning/f84")
+    _framed(page, "#waiting")
+    assert "the lead is writing this reply · 2 min in" in page.inner_text("#waiting")
+
+
+@pytest.mark.parametrize("path", ["/planning", "/planning/f84"])
+def test_the_framed_reply_keeps_a_phone_from_scrolling_sideways(
+    page, planning, db_path, serve, path
+):
+    page.set_viewport_size({"width": 390, "height": 800})
+    open_page(page, _line(serve, db_path, planning), path)
+    assert page.locator(".now-tag").first.is_visible()
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= 390
 
 
 def test_a_held_reply_and_a_message_with_no_row_read_as_today(planning, db_path, serve):

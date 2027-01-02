@@ -1600,7 +1600,7 @@ def test_a_sign_off_on_its_way_on_a_row_being_revised_says_signing_off(planning,
 
 
 def test_a_ripe_row_whose_reply_is_being_written_says_writing_now(planning, db_path, serve):
-    """The planner job running on m4's message: m4's row in To sign off says Writing now."""
+    """The planner job running on m4's message: m4's row in To sign off says Working now."""
     client = serve()
 
     def write(conn: sqlite3.Connection) -> None:
@@ -1625,13 +1625,14 @@ def test_a_ripe_row_whose_reply_is_being_written_says_writing_now(planning, db_p
 
     _write(db_path, write)
     html = _page(client)
-    assert "Writing now:" in html and "No other reply in line" not in html  # F440 D4
+    assert "Working now" in _tile(html, "factory-now")
+    assert "No other reply in line" not in html  # F440 D4
     assert "planning may go past" not in html
     groups = _groups(html)
     m4 = re.search(r'<a href="/planning/m4[^"]*" class="([^"]*)">(.*?)</a>', groups["ripe"], re.S)
     assert m4, groups["ripe"]
-    assert m4[1] == "desk-item on-its-way-item writing"
-    assert _text(m4[2]).startswith("Writing now")
+    assert m4[1] == "desk-item on-its-way-item at-work lead"
+    assert _text(m4[2]).startswith("Working now")
     assert 'href="/planning/m4' not in groups["answers"]
 
 

@@ -18,7 +18,7 @@
     {% if factory.writing %}
     {# F84 D6: the reply being written, linked to its thread, and the replies after it #}
     {% set w = factory.writing %}
-    <p class="writing-now">Writing now: <a class="key" href="/planning/{{ w.thread }}">{{ w.thread | upper }}</a>, {{ w.title }} · {{ w.elapsed | ago }} in</p>
+    <p class="writing-now"><span class="at-work lead"><span class="now-tag"><i class="lamp lit"></i>Working now</span></span> <a class="key" href="/planning/{{ w.thread }}">{{ w.thread | upper }}</a>, {{ w.title }} · {{ w.elapsed | ago }} in</p>
     <p class="tile-reply">{% if w.count %}Then {{ w.count }} {{ "reply" if w.count == 1 else "replies" }} in line.{% endif %}</p>
     {% elif factory.next_reply %}
     <p class="tile-reply">Your next reply: {{ factory.next_reply }}.</p>
@@ -177,17 +177,17 @@
       </article>
       {% else %}
       {# the owner acted on it: on its way, dashed orange, until the runner's next pick #}
-      {# F84 D5, kept by F74: a thread waiting for the lead shows its place; the one reply being written, in the planner's colour #}
+      {# F84 D5, kept by F74: a thread waiting for the lead shows its place; the one reply being written is framed as the queue's work (F480 D3) #}
       {% set writing = item.place is not none and item.place.place == 0 %}
       {# F210 D1: a card's box, its conversation's link, then its proposals' links in reading order (D8) #}
       {# F471 D3: a blocked ticket's own row links to its page, and a star belongs to a thread #}
       {% set star = starrable and item.group != "blocked" %}
       {% if star %}<span class="star-row{% if item.starred is true %} starred{% endif %}">{% endif %}
       {% set boxed = item.parts or item.blocked %}
-      {% if boxed %}<article class="desk-box{% if item.on_its_way %} on-its-way{% endif %}{% if item.blocked %} is-blocked{% endif %}">{% endif %}
-      <a href="{{ item.link }}{{ q }}" class="desk-item{% if item.group == "blocked" %} is-blocked{% endif %}{% if item.on_its_way %} on-its-way-item{% if writing %} writing{% endif %}{% endif %}">
+      {% if boxed %}<article class="desk-box{% if item.on_its_way %} on-its-way{% endif %}{% if item.blocked %} is-blocked{% endif %}{% if writing %} at-work lead{% endif %}">{% endif %}
+      <a href="{{ item.link }}{{ q }}" class="desk-item{% if item.group == "blocked" %} is-blocked{% endif %}{% if item.on_its_way %} on-its-way-item{% endif %}{% if writing and not boxed %} at-work lead{% endif %}">
         {% if item.starred is true %}<span class="star-stamp">★ Starred</span>{% endif %}
-        {% if writing %}<span class="writing-label">Writing now</span>{% endif %}
+        {% if writing %}<span class="now-tag"><i class="lamp lit"></i>Working now</span>{% endif %}
         <span class="desk-title">{{ item.title }}</span>
         {% if item.since %}<span class="desk-since"><b>Since the review</b> <span><span class="who">the lead replied</span> {{ item.since }}</span></span>{% endif %}
         {% if item.words %}<span class="desk-words">{{ item.words }}</span>{% endif %}

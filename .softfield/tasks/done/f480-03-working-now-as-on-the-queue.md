@@ -36,3 +36,12 @@ Read D3 and D4 in `.softfield/cards/f480-the-planning-timing-slider-when-lead.md
 - at 390 px wide neither page scrolls sideways
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 418
+gate_failures: []
+tokens: 18346
+```

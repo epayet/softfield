@@ -396,14 +396,8 @@ span.proj::after, a.proj::after { bottom: -1px; right: -1px; border-width: 0 1px
   outline: 1px solid var(--surface); z-index: 1; }
 /* F61 D4: the ghost, from today's fill to the projected use at the reset; neutral, never a status */
 .meter > .ahead { background: var(--ghost), var(--plate); box-shadow: inset 0 0 0 1px var(--rule); }
-/* F84 D5: the one reply the lead is writing, in the planner's colour (a status, so the agent's
-   colour); !important, over the dashed edge of a row on its way */
-.writing { border-left: 3px solid var(--opus) !important; }
 /* The agent's colour on a jobs row's left edge (f440-03). */
 .edge td:first-child { border-left: 3px solid var(--who, var(--rule)); }
-.writing-label { align-self: flex-start; font: 600 10.5px var(--display); letter-spacing: .12em;
-  text-transform: uppercase; color: var(--hazard-ink); background: var(--opus); padding: 1px 7px;
-  margin-bottom: 4px; clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 0 100%); }
 .writing-now .key { font: 600 12.5px var(--mono); color: var(--opus-ink); }
 /* The reserve lever (f8-14): a factory lever on the meter's own line */
 .lever { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 2px 0 6px;
@@ -929,7 +923,6 @@ body:has(.map-page) > header.bar, body:has(.map-page) main > nav.crumbs { displa
 .thread-page .ref .named { color: var(--muted); }
 .thread-page .comment-box > summary { color: var(--hazard); }
 .thread-page #waiting { margin: 0; background: var(--bay); border: 1px solid var(--rule); padding: 12px 14px; color: var(--muted); }
-.thread-page #waiting.writing { color: var(--opus-ink); }
 .thread-page #merged-on { border-left: 3px solid var(--hazard); gap: 10px; margin-bottom: 8px; }
 .thread-page .merged-on-card { display: flex; flex-direction: column; gap: 6px; }
 .thread-page .merged-on-card > p { margin: 0; font-size: 14px; color: var(--ink-2); }
@@ -2156,7 +2149,6 @@ form.dropping .tray:not(:empty) { outline: 1px dashed var(--hazard); outline-off
 .waiting-plant.on-its-way-plant .edit-box { border: 1px dashed var(--hazard); border-top: 0; }
 .again { display: inline-block; margin-top: 3px; padding: 1px 8px 1px 14px; font: 600 11px var(--display); letter-spacing: .08em;
   text-transform: uppercase; color: var(--hazard-ink); background: var(--hazard); clip-path: polygon(8px 0, 100% 0, 100% 100%, 0 100%); align-self: flex-start; }
-.writing .desk-words { color: var(--opus-ink); }
 .parts { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 2px; }
 .parts > .part { font: 600 10.5px var(--mono); letter-spacing: .06em; text-transform: uppercase; padding: 1px 6px; background: var(--bay); color: var(--ink-2); border: 1px solid var(--rule); }
 .parts > .part.on-its-way { color: var(--hazard); border: 1px dashed var(--hazard); }
@@ -2174,8 +2166,9 @@ form.dropping .tray:not(:empty) { outline: 1px dashed var(--hazard); outline-off
 .desk-box .parts > .part small { font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--muted); }
 .desk-box .parts > .part.on-its-way small { color: var(--hazard); }
 .desk-box.on-its-way .parts > .part { border: 1px dashed var(--hazard); }
-/* f471-01: a blocked ticket marks its conversation */
-.desk-box.is-blocked, .desk-item.is-blocked, .desk-box.is-blocked.on-its-way, .desk-group .star-row.starred .desk-box.is-blocked { border-left: 6px solid var(--fail); }
+/* f471-01: a blocked ticket marks its conversation; its red side stays on a row at work */
+.desk-box.is-blocked, .desk-item.is-blocked, .desk-box.is-blocked.on-its-way, .desk-group .star-row.starred .desk-box.is-blocked,
+.desk .desk-group .is-blocked.at-work.lead { border-left: 6px solid var(--fail); }
 .blocked-line { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-height: 44px; margin: 0 9px 8px 12px; padding: 5px 10px 5px 18px; position: relative;
   background: color-mix(in srgb, var(--fail) 12%, var(--bay)); border: 1px solid var(--rule); color: var(--fg); font: 12px/1.4 var(--mono); overflow-wrap: anywhere; }
 .blocked-line::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 8px; background: repeating-linear-gradient(-45deg, var(--fail) 0 4px, var(--plate) 4px 8px); }
@@ -2404,7 +2397,8 @@ form.dropping .tray:not(:empty) { outline: 1px dashed var(--hazard); outline-off
 
 /* The row at work (F343 D3): thick edge, wash, glow, and the tag */
 .at-work.lead { --who: var(--opus); } .at-work.developer { --who: var(--dev); }
-.queue-page .rows > li.at-work, .belt li.at-work {
+.queue-page .rows > li.at-work, .belt li.at-work,
+.desk .desk-group .at-work.lead, .thread-page #waiting.at-work {
   border-left: 6px solid var(--who); border-left-style: solid;
   background: color-mix(in srgb, var(--who) 12%, var(--plate));
   box-shadow: 0 0 0 1px var(--who), 0 0 14px color-mix(in srgb, var(--who) 35%, transparent); }
@@ -2417,6 +2411,11 @@ form.dropping .tray:not(:empty) { outline: 1px dashed var(--hazard); outline-off
 .now-tag .lamp { width: 8px; height: 8px; background: var(--hazard-ink);
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--hazard-ink) 25%, transparent); }
 .at-work.held .now-tag { background: none; color: var(--who); box-shadow: inset 0 0 0 1px var(--who); }
+/* F480 D3, D4: the reply being written, on the desk and on its conversation: the frame closes all
+   round, over the dashes of a row on its way */
+.desk .desk-group .at-work.lead, .thread-page #waiting.at-work { border-style: solid; border-color: var(--who); }
+.desk .at-work .desk-words, .thread-page #waiting.at-work { color: var(--fg); }
+.desk-item .now-tag { align-self: flex-start; margin-bottom: 4px; }
 
 /* The Working now plate (F355 D2): a bay with `.panel`'s corner ticks and a plate head */
 .q-now { position: relative; margin: 10px 0 12px; background: var(--bay); border: 1px solid var(--rule); padding: 0 10px 10px; }
