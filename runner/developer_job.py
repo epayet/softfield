@@ -704,7 +704,7 @@ def _develop(
         spec = JobSpec(
             role,
             prompt,
-            s.cfg.opencode_timeout if streams else s.cfg.claude_timeout,
+            s.cfg.developer_timeout if streams else s.cfg.claude_timeout,
             edit=(ANY,),
             commands=commands if streams else (*commands, *GIT_READ_COMMANDS),
             title=f"{task.id} attempt {attempt}",

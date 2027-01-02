@@ -17,6 +17,10 @@ model = {opencode_model}                # the same model, as OpenCode and pi nam
 # effort = "high"                       # how hard it thinks: off, low, medium, high or xhigh, if the model has levels
 rating = 5                              # how good it is, from 1 to 10: a first guess, results move it
 
+# How long one try at a ticket may take on this model, in every project
+[timeouts]
+developer = 7200                        # in seconds: 2 hours
+
 # </local>
 [agents.claude-sonnet]
 harness = "claude"                      # the program: Claude Code

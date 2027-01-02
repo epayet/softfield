@@ -51,7 +51,7 @@ def _config(repo: Path) -> Config:
         review_rounds=3,
         default_max_diff=150,
         warmup_timeout=1,
-        opencode_timeout=1,
+        developer_timeout=1,
         claude_timeout=1,
         gate_timeout=60,
         lm_base_url="http://x",

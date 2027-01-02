@@ -46,7 +46,7 @@ def _config(repo: Path, copies: Path) -> Config:
         review_rounds=3,
         default_max_diff=150,
         warmup_timeout=1,
-        opencode_timeout=1,
+        developer_timeout=1,
         claude_timeout=1,
         gate_timeout=60,
         lm_base_url="http://x",
@@ -383,7 +383,7 @@ def test_an_opencode_agent_edits_its_copy_never_the_main_checkout(
     )
     file_gates = tuple(g for g in gates.GATES if g.__name__ in {"gate_protected", "gate_diff_size"})
     monkeypatch.setattr(gates, "GATES", file_gates)
-    cfg = replace(_config(repo, copies), opencode_timeout=60)
+    cfg = replace(_config(repo, copies), developer_timeout=60)
     before = _snapshot(repo)
     report = bench.run_bench(cfg, [TICKET], ["ollama-x"])
     assert _snapshot(repo) == before
@@ -424,7 +424,7 @@ def test_an_opencode_agent_started_from_the_main_checkout_still_edits_its_copy(
     )
     file_gates = tuple(g for g in gates.GATES if g.__name__ in {"gate_protected", "gate_diff_size"})
     monkeypatch.setattr(gates, "GATES", file_gates)
-    cfg = replace(_config(repo, copies), opencode_timeout=60)
+    cfg = replace(_config(repo, copies), developer_timeout=60)
     before = _snapshot(repo)
     report = bench.run_bench(cfg, [TICKET], ["ollama-x"])
     assert _snapshot(repo) == before
@@ -798,7 +798,7 @@ def _sandboxed_bench(repo, copies, tmp_path_factory, monkeypatch, script: str):
     )
     file_gates = tuple(g for g in gates.GATES if g.__name__ in {"gate_protected", "gate_diff_size"})
     monkeypatch.setattr(gates, "GATES", file_gates)
-    return replace(_config(repo, copies), opencode_timeout=60)
+    return replace(_config(repo, copies), developer_timeout=60)
 
 
 @pytest.mark.skipif(not sandbox.available(), reason="no Landlock on this kernel")

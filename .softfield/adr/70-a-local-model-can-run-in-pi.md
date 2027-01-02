@@ -26,7 +26,7 @@
 3. **The program is told how much the model can hold:** the size LM Studio loaded it with, asked before every attempt and never written in a file, so the owner's settings in LM Studio stay the only ones. OpenCode and pi then summarise the conversation in time.
 4. ⚑ **A summary isn't a loss:** the stop for an attempt that lost what it read starts counting again after one.
 5. ⚑ **No stop for an attempt that hasn't edited yet.** The owner: "I don't mind slow, if the result is good." Of 51 attempts whose first edit came at minutes 15 to 20, 16 passed; past 20 the rule itself hid the answer. The first real ticket given to Qwen4 in pi was cut at minute 20 as it settled on the right rule. F208 had let 7 attempts run to minute 35 and none edited, but most stuck attempts then were reading past the context's end, which item 3 ends. An attempt that repeats itself, or lost what it read, is still stopped at once.
-6. ⚑ **A developer's time limit is 120 minutes, not 75,** in Softfield and in new projects: `opencode` under `[timeouts]`, for pi too. 20 of those 51 late starters ran out of time.
+6. ⚑ **A developer's time limit is 120 minutes, not 75,** in Softfield and in new projects: `opencode` under `[timeouts]`, for pi too. 20 of those 51 late starters ran out of time. *Since 2 January 2027 (owner): one setting for the whole factory, not one per project: `developer` under `[timeouts]` in the machine's `factory.toml`, 2 hours without it. The projects' `opencode` line is gone and no longer read.*
 7. **Checked after about 30 real attempts:** how many first edits came after minute 20, and how many of those passed. If almost none, a limit comes back.
 
 ## Alternatives turned down

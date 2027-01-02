@@ -776,7 +776,6 @@ review_rounds = 3
 default_max_diff = 1000
 [timeouts]
 warmup = 1
-opencode = 1
 claude = 1
 gate = 1
 """,

@@ -17,6 +17,9 @@ DEFAULT_METRICS_DB = "~/.local/share/software-factory/factory-metrics.sqlite"
 # under a "software-factory" folder: Softfield's own test that no page shows that name reads the
 # copy's path on /memory, so no replay of its tickets could pass (2026-12-30)
 DEFAULT_BENCH_DIR = "~/.cache/softfield/bench"
+# How long a developer's try may run, whatever the project: it is the same model on the same
+# machine (ADR 70 item 6). `[timeouts] developer` in the machine's file changes it
+DEFAULT_DEVELOPER_TIMEOUT = 7200
 DEFAULT_BACKUP_DIR = "~/Dropbox/software-factory-backups"
 # The machine's settings: agents, roles, Claude, the local model, metrics, backup, bench
 DEFAULT_MACHINE = "~/.config/softfield/factory.toml"
@@ -65,7 +68,7 @@ class Config:
     review_rounds: int
     default_max_diff: int
     warmup_timeout: int
-    opencode_timeout: int
+    developer_timeout: int
     claude_timeout: int
     gate_timeout: int
     lm_base_url: str
@@ -351,7 +354,7 @@ def load_config(repo: Path) -> Config:
         review_rounds=caps["review_rounds"],
         default_max_diff=caps["default_max_diff"],
         warmup_timeout=timeouts["warmup"],
-        opencode_timeout=timeouts["opencode"],
+        developer_timeout=timeouts.get("developer", DEFAULT_DEVELOPER_TIMEOUT),
         claude_timeout=timeouts["claude"],
         review_timeout=timeouts.get("review", timeouts["claude"]),
         gate_timeout=timeouts["gate"],

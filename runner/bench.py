@@ -329,7 +329,7 @@ def _attempt(
     spec = JobSpec(
         ROLE,
         prompt,
-        s.cfg.opencode_timeout if streams else s.cfg.claude_timeout,
+        s.cfg.developer_timeout if streams else s.cfg.claude_timeout,
         edit=("**",),
         commands=commands if streams else (*commands, *GIT_READ_COMMANDS),
         title=f"bench {task.id} attempt {attempt}",
@@ -661,7 +661,7 @@ def _review(s: Session, agent: Agent, cp: Checkpoint, work: Path, logs: Path) ->
     spec = JobSpec(
         ROLE,
         prompts.CHECKPOINT_SHADOW.format(merges=_merge_files(s, cp.merges)),
-        s.cfg.opencode_timeout if streamed(agent) else s.cfg.claude_timeout,
+        s.cfg.developer_timeout if streamed(agent) else s.cfg.claude_timeout,
         title=f"bench review of checkpoint {cp.job}",
     )
     log = logs / f"{agent.harness}{log_suffix(agent)}"

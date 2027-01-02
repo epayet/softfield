@@ -22,7 +22,6 @@ review_rounds = 3
 default_max_diff = 1000
 [timeouts]
 warmup = 1
-opencode = 1
 claude = 1
 gate = 1
 [local_model]
@@ -49,6 +48,20 @@ def test_metrics_db_is_read_from_the_toml_with_home_expanded(tmp_path):
 def test_metrics_db_falls_back_to_the_default(tmp_path):
     expected = Path.home() / ".local/share/software-factory/factory-metrics.sqlite"
     assert load_config(_repo(tmp_path)).metrics_db == expected
+
+
+def test_a_developers_time_limit_is_the_machines_for_every_project(tmp_path, monkeypatch):
+    """ADR 70 item 6: two hours unless the machine's file says otherwise; the projects' old
+    `opencode` line is no longer read."""
+    repo = _repo(tmp_path)
+    toml = repo / ".softfield" / "project.toml"
+    toml.write_text(toml.read_text().replace("[timeouts]\n", "[timeouts]\nopencode = 4500\n"))
+    assert load_config(repo).developer_timeout == 7200
+    machine = tmp_path / "factory.toml"
+    machine.write_text("[timeouts]\ndeveloper = 9000\n", encoding="utf-8")
+    monkeypatch.setenv(config.MACHINE_ENV, str(machine))
+    found = load_config(repo)
+    assert (found.developer_timeout, found.gate_timeout) == (9000, 1)
 
 
 def test_content_paths_are_read_from_checks_or_empty(tmp_path):
