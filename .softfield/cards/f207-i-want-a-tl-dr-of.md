@@ -1,6 +1,7 @@
 # Milestone F207: Every lead reply and proposal review opens with In short
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f207-i-want-a-tl-dr-of-start`. Report: [`.softfield/reviews/f207-i-want-a-tl-dr-of.md`](../reviews/f207-i-want-a-tl-dr-of.md).
 > Planted by the owner on 2026-11-02.
 
 ## Notes
