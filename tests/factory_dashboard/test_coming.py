@@ -2277,40 +2277,21 @@ def test_the_plant_box_opens_on_ask_the_lead_first_and_just_plant_last(planning,
     ]
 
 
-def test_the_send_button_says_what_it_will_do(planning, serve, db_path):
-    """D5: The send button says "Plant and ask the lead" when Ask the lead is chosen."""
-    client = _line(serve, db_path, planning)
-    html = _page(client)
+def test_the_plant_box_opens_with_its_button_its_line_and_the_lane_off(planning, serve, db_path):
+    """D5: one load of the page shows the send button's words and classes, the hint line under
+    it, and the Fast lane switch off."""
+    html = _page(_line(serve, db_path, planning))
     btn = re.search(r"<button[^>]*data-send[^>]*>([^<]+)</button>", html)
     assert btn
     assert "Plant and ask the lead" in btn[1]
-
-
-def test_the_send_button_is_go_when_ask_or_build(planning, serve, db_path):
-    """D5: The send button is class 'btn go' when Ask the lead or Build is chosen."""
-    client = _line(serve, db_path, planning)
-    html = _page(client)
-    btn = re.search(r'<button[^>]*data-send[^>]*class="([^"]*)"', html)
-    assert btn
-    classes = btn[1].split()
-    assert "btn" in classes
-    assert "go" in classes
-
-
-def test_the_hint_explains_the_chosen_way(planning, serve, db_path):
-    """D5: The line under the send button explains the chosen way only."""
-    client = _line(serve, db_path, planning)
-    html = _page(client)
+    classes = re.search(r'<button[^>]*data-send[^>]*class="([^"]*)"', html)
+    assert classes
+    assert "btn" in classes[1].split()
+    assert "go" in classes[1].split()
     hint = re.search(r'<p class="way-hint" data-hint>(.*?)</p>', html, re.S)
     assert hint
     assert hint[1].startswith("<b>Ask the lead:</b>")
     assert "Build" not in hint[1] and "Just plant" not in hint[1]
-
-
-def test_the_lane_switch_is_off_when_the_box_opens(planning, serve, db_path):
-    """D5: The Fast lane switch is off when the box opens."""
-    client = _line(serve, db_path, planning)
-    html = _page(client)
     lane = re.search(r'<button[^>]*data-opt="lane"[^>]*aria-pressed="([^"]*)"', html)
     assert lane
     assert lane[1] == "false"

@@ -32,3 +32,12 @@ Leave `test_the_plant_box_opens_on_ask_the_lead_first_and_just_plant_last`, just
 - it fails if the Fast lane switch is missing or its `aria-pressed` isn't "false"
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 606
+gate_failures: []
+tokens: 320700
+```
