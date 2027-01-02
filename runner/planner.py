@@ -1262,10 +1262,17 @@ def is_mockup_file(path: str) -> bool:
     return _MOCKUP_FILE_RE.fullmatch(path) is not None
 
 
-def with_mockups(reply: Reply, files: Mapping[str, str]) -> Reply:
-    """F152: the reply with a ``mockup`` proposal for each mock-up in ``files`` (path to page
-    text, the ones the job added or changed) that no proposal names as its ``path``. The
-    proposal page shows a mock-up only from one."""
+def with_mockups(
+    reply: Reply, drawn: Mapping[str, str], kept: Mapping[str, str] | None = None
+) -> Reply:
+    """The reply with a ``mockup`` proposal for each mock-up no proposal names as its ``path``:
+    those in ``drawn`` (path to page text, the ones the job added or changed, F152) and in
+    ``kept`` (the card's on its plan branch that differ from main, F165 D2). The proposal page
+    shows a mock-up only from one, and reads only the latest list. A reply that lists nothing
+    and drew nothing stays as it is: the last list stands (f51-03)."""
+    if not drawn and not reply.proposals:
+        return reply
+    files = {**(kept or {}), **drawn}
     named = {proposal.get("path") for proposal in reply.proposals}
     taken = {proposal.get("id") for proposal in reply.proposals}
     listed = []

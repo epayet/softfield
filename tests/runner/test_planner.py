@@ -29,6 +29,7 @@ from runner.tasks import milestone_key
 from tests.runner.conftest import git, write_task
 from tests.runner.test_loop import (
     _config,
+    _messages,
     _plan_message,
     _run,
 )
@@ -144,6 +145,56 @@ def test_two_cards_mockups_of_one_name_get_two_ids():
 def test_only_mockup_pages_are_listed(path):
     reply = planner.parse_reply(_reply({"points": POINTS}))
     assert planner.with_mockups(reply, {path: "x"}).proposals == ()
+
+
+def test_a_reply_that_lists_proposals_lists_the_branchs_other_mockups_too():
+    kept = {PAGE: "<title>Kept</title>"}
+    listed = planner.with_mockups(
+        planner.parse_reply(_reply({"points": POINTS, "proposals": [PLAN]})), {}, kept
+    )
+    assert [p["path"] for p in listed.proposals] == [PLAN["path"], PAGE]
+    quiet = planner.parse_reply(_reply({"points": POINTS}))
+    assert planner.with_mockups(quiet, {}, kept).proposals == ()
+
+
+def test_a_newer_list_keeps_the_cards_mockups_from_earlier_turns(repo, fake_model, monkeypatch):
+    """F165 D2: every mock-up of the card that ``plan/f7`` and main differ on stays listed;
+    not one the branch removed, one as on main, or another card's."""
+    cards = ".softfield/cards"
+    _write(repo, f"{cards}/f7-mockup/main.html", "<title>On main</title>")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-qm", "an old mock-up")
+    doc = f"{cards}/f7-x.md"
+    plan = {**PLAN, "id": "plan-7", "path": doc}
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        block: dict[str, Any] = {"points": POINTS, "proposals": [plan]}
+        if "Draw it." in job.prompt and "Again." not in job.prompt:
+            for name in ("f7-mockup/a.html", "f7-mockup/gone.html", "f8-mockup/other.html"):
+                _write(repo_, f"{cards}/{name}", "<title>Drawn</title>")
+        elif "Thanks." not in job.prompt:
+            (repo_ / cards / "f7-mockup" / "gone.html").unlink()
+            _write(repo_, doc, "# The plan, again\n")
+        else:
+            block = {"points": POINTS}
+        return JobResult(ok=True, text=_reply(block), duration_s=1.0, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    for message in ("Draw it.", "Again.", "Thanks."):
+        _plan_message(repo, "f7", message)
+        _run(repo)
+    first, second, third = [
+        json.loads(str(m["proposals"])) for m in _messages(repo) if m["author"] == "lead"
+    ]
+    a = f"{cards}/f7-mockup/a.html"
+    assert {p["path"] for p in first} == {
+        doc,
+        a,
+        f"{cards}/f7-mockup/gone.html",
+        f"{cards}/f8-mockup/other.html",  # the job drew it (F152)
+    }
+    assert [(p["kind"], p["path"]) for p in second] == [("plan", doc), ("mockup", a)]
+    assert third == []  # the last list stands (f51-03)
 
 
 @pytest.mark.parametrize("extra", [{"tldr": "Adds a queue. Costs a table."}, {"tldr": None}, {}])

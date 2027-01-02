@@ -29,3 +29,10 @@ Read `.softfield/cards/f165-there-s-been-a-few-conversations.md` (D2).
 - a mock-up already named, one on main and unchanged on the branch, or one removed on the branch is not listed
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

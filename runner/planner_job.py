@@ -133,14 +133,32 @@ def _rebuild(git: Git, branch: str) -> str:
     return kept
 
 
-def _commit_drafts(s: Session, thread: str, branch: str, subject: str, new: bool) -> dict[str, str]:
+def _mockup_pages(s: Session, since: str, *folder: str) -> dict[str, str]:
+    """The mock-up pages added or changed from ``since`` to HEAD, in ``folder`` if given, path
+    to text. Read from the working tree: HEAD must be checked out."""
+    # -z: paths unquoted; --no-renames: a moved mock-up is added at its new path
+    changed = s.git.run(
+        *("diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", since, "HEAD"),
+        *("--", *folder),
+    )
+    return {
+        path: (s.repo / path).read_text(encoding="utf-8", errors="replace")
+        for path in changed.split("\0")
+        if planner.is_mockup_file(path)
+    }
+
+
+def _commit_drafts(
+    s: Session, thread: str, branch: str, subject: str, new: bool
+) -> tuple[dict[str, str], dict[str, str]]:
     """After a planner job: commit its drafts on ``branch`` and go back to main (f6 D4). What
     it changed outside the drafts' folders and its card's ready tickets (a replan's, f6-13) is
     dropped; a new branch with no drafts goes. Returns the mock-up pages the commit added or
-    changed, path to text (F152)."""
+    changed (F152), and the card's that differ between main and the branch (F165 D2), each path
+    to text."""
     if s.git.current_branch() != branch:  # never commit drafts anywhere else
         s.git.checkout(s.git.main)
-        return {}
+        return {}, {}
     status = s.git.run("status", "--porcelain", "--untracked-files=all").splitlines()
     stray = [(line[:2], line[3:]) for line in status if not planner.is_draft(line[3:], thread)]
     for code, path in stray:
@@ -151,19 +169,14 @@ def _commit_drafts(s: Session, thread: str, branch: str, subject: str, new: bool
     if stray:
         dropped = ", ".join(path for _, path in stray)
         s.report.notes.append(f"The planner's {subject} changed {dropped}, outside its drafts.")
-    pages: dict[str, str] = {}
+    drawn: dict[str, str] = {}
     if claude_commit(s, f"planner {planner.thread_name(thread)} drafts"):
-        # -z: paths unquoted; --no-renames: a moved mock-up is added at its new path
-        changed = s.git.run(
-            "diff", "--name-only", "-z", "--no-renames", "--diff-filter=AM", "HEAD~1", "HEAD"
-        )
-        for path in changed.split("\0"):
-            if planner.is_mockup_file(path):
-                pages[path] = (s.repo / path).read_text(encoding="utf-8", errors="replace")
+        drawn = _mockup_pages(s, "HEAD~1")
+    kept = _mockup_pages(s, s.git.main, f".softfield/cards/{thread}-mockup/")
     s.git.checkout(s.git.main)
     if new and not s.git.run("rev-list", f"{s.git.main}..{branch}").strip():
         s.git.run("branch", "-q", "-D", branch)
-    return pages
+    return drawn, kept
 
 
 def _read_reply(
@@ -591,17 +604,18 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
     )
     milestone = "" if thread == planner.GENERAL else full_key(s.repo, thread)
     new = branch is not None and _plan_branch(s, branch)
-    pages: dict[str, str] = {}
+    drawn: dict[str, str] = {}
+    kept: dict[str, str] = {}
     try:
         result = claude_job.call_claude(s, job, milestone, row.subject, park=True)
     except Parked:
         return
     finally:
         if branch is not None:
-            pages = _commit_drafts(s, thread, branch, row.subject, new)
+            drawn, kept = _commit_drafts(s, thread, branch, row.subject, new)
     if result.ok:
         reply = _read_reply(s, job, result, milestone, row.subject)
-        reply = planner.with_mockups(reply, pages)
+        reply = planner.with_mockups(reply, drawn, kept)
     else:  # its message is the owner's to send again
         failed = f"the lead's job failed ({result.text.strip()[:200]}): send the message again"
         reply = planner.Reply("", note=failed)
