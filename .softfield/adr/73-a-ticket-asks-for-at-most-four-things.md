@@ -1,6 +1,6 @@
 # ADR 73: a ticket asks for at most four things
 
-- **Status:** Proposed
+- **Status:** Accepted (by the owner, 2027-01-02)
 - **Date:** 2027-01-01
 - **Deciders:** project owner (accepts), Claude (drafts)
 - **Changes:** how tickets are written (`runner/instructions/task-writing.md` and the planner's brief). No new gate.
