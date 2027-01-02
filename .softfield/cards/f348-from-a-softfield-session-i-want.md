@@ -1,6 +1,7 @@
 # Milestone F348: look sql --app <project> reads another project's app database by name
 
-> **State:** ready · **Area:** factory · **Origin:** review · **From:** F309 · **Edited:** no
+> **State:** done · **Area:** factory · **Origin:** review · **From:** F309 · **Edited:** no
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f348-from-a-softfield-session-i-want-start`. Report: [`.softfield/reviews/f348-from-a-softfield-session-i-want.md`](../reviews/f348-from-a-softfield-session-i-want.md).
 > Planted by the owner on 2026-12-03.
 
 ## Notes
