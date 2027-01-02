@@ -1,6 +1,7 @@
 # Milestone F37: Every number the lead writes says what it is, and links to it
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f37-in-planning-mode-it-tends-to-start`. Report: [`.softfield/reviews/f37-in-planning-mode-it-tends-to.md`](../reviews/f37-in-planning-mode-it-tends-to.md).
 > Planted by the owner on 2026-10-08.
 
 ## Notes

@@ -1,6 +1,6 @@
 # Review: F37, Every number the lead writes says what it is, and links to it
 
-- **Status:** reviewed in one round on 2027-01-02; waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2027-01-02.
 
 ## Sign-off sheet
 
