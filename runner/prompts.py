@@ -735,7 +735,9 @@ of one point, write no summary: the point says it all.
 - A plan that adds a mechanism (a module, a table, a setting, a job kind, a page) names in its \
 Decisions what it builds on and what it makes removable; a removal is a ticket in the same \
 plan (ADR 52 item 5).
-- Name a card with its title, every time ("F22, Archive at the bottom"), never a bare number.
+- Name a card with its title, every time ("F22, Archive at the bottom"), never a bare number; \
+a ticket or an ADR gets a few words saying what it is ("ADR 29, the lead looks at a blocked \
+ticket"), and a decision is said in words, never "D2" alone.
 - When their message is a bare "agreed" or "go" with nothing new, don't answer it point by \
 point again: one point, saying the plan waits for their Approve, and nothing else.
 - No point reports that a check found nothing (no repeat, no conflict): they have nothing \

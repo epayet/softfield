@@ -920,6 +920,18 @@ def test_both_planner_prompts_ask_for_outcomes_short_prose_and_named_cards(text)
 @pytest.mark.parametrize(
     "text", [prompts.PLANNER, prompts.PLANNER_GENERAL], ids=["card", "general"]
 )
+def test_the_planner_says_what_every_number_is(text):
+    """F37 D1: not only a card; a ticket, an ADR and a decision come with words too."""
+    rendered = text.format(thread="F1", card="f1", comments="", text="x", threads="none")
+    [rule] = [part for part in rendered.split("\n- ") if part.startswith("Name a card")]
+    assert "a ticket or an ADR gets a few words saying what it is" in rule
+    assert '"ADR 29, the lead looks at a blocked ticket"' in rule
+    assert 'a decision is said in words, never "D2" alone' in rule
+
+
+@pytest.mark.parametrize(
+    "text", [prompts.PLANNER, prompts.PLANNER_GENERAL], ids=["card", "general"]
+)
 def test_both_planner_prompts_ask_for_a_short_summary_before_the_block(text):
     """F207 D2: what the lead found and needs, in three sentences, and nothing else outside."""
     rules = " ".join(text.split("```json", 1)[0].split())

@@ -24,3 +24,10 @@ Read `.softfield/cards/f37-in-planning-mode-it-tends-to.md` D1, the "Name a card
 - the planner's prompt says a ticket, an ADR and a decision get a few words beside them too
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
