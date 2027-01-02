@@ -594,8 +594,12 @@ def test_doctor_says_whether_the_phones_notifications_are_set_up(tmp_path, monke
 
     off = phone()
     assert not off.ok
-    assert "softfield notify setup" in off.what
-    assert "docs/notifications-on-the-phone.md" in off.what
+    # an installed copy has no docs/: the page's address on the web, after the command
+    address = "https://github.com/epayet/softfield/blob/main/"
+    command, _, steps = off.what.partition("softfield notify setup")
+    assert command and address in steps
+    page = steps.split(address)[1]  # to the end: nothing after the address to break the link
+    assert (Path(setup.__file__).parents[1] / page).is_file()  # a moved page fails here
     toml = folder / ".softfield/project.toml"
     toml.write_text(toml.read_text() + f'\n[metrics]\ndb = "{db}"\n')
     machine.write_text(MACHINE.read_text() + '\n[notify]\nntfy = "https://ntfy.sh/abc123"\n')

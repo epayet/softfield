@@ -673,7 +673,8 @@ def passes(findings: list[Finding]) -> bool:
     return all(f.ok for f in findings if f.needed)
 
 
-PHONE_STEPS = "docs/notifications-on-the-phone.md"  # in Softfield's checkout
+# on the web: an installed copy has no docs/
+PHONE_STEPS = "https://github.com/epayet/softfield/blob/main/docs/notifications-on-the-phone.md"
 
 
 def _phone_finding() -> Finding:
@@ -688,7 +689,7 @@ def _phone_finding() -> Finding:
     return Finding(
         False,
         "notifications on your phone, if you want them: run `softfield notify setup`,"
-        f" then the steps in Softfield's {PHONE_STEPS}",
+        f" then the steps at {PHONE_STEPS}",
         False,
     )
 
