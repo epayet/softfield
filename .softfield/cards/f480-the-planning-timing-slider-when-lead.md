@@ -1,6 +1,7 @@
 # Milestone F480: Planning: no guessed times, and the lead's replies are always read
 
-> **State:** ready · **Fast lane:** yes · **Origin:** owner
+> **State:** done · **Origin:** owner
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f480-the-planning-timing-slider-when-lead-start`. Report: [`.softfield/reviews/f480-the-planning-timing-slider-when-lead.md`](../reviews/f480-the-planning-timing-slider-when-lead.md).
 > Planted by the owner on 2026-12-29.
 
 ## Notes

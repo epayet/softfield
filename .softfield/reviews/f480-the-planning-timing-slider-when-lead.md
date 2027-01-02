@@ -1,6 +1,6 @@
 # Review: F480, Planning: no guessed times, and the lead's replies are always read
 
-- **Status:** reviewed in one round on 2027-01-02; waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2027-01-02.
 
 ## Sign-off sheet
 
