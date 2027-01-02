@@ -3,15 +3,18 @@ job is told, factory-wide and for the project the picker names."""
 
 import json
 import re
+import struct
 import subprocess
+import zlib
 from html import unescape
 from pathlib import Path
+from urllib.parse import quote, unquote
 
 import pytest
 from fastapi.testclient import TestClient
 
 from runner import config, memory, metrics
-from tests.factory_dashboard.conftest import MACHINE, STATIC, dropped_looks, open_page
+from tests.factory_dashboard.conftest import MACHINE, ORIGIN, STATIC, dropped_looks, open_page
 
 ROOT = Path(__file__).resolve().parents[2]
 LONG = "x" * 300  # one unbroken word, wider than a phone
@@ -1591,6 +1594,288 @@ def test_formatted_draws_images_as_their_words_in_italics(memory_client, repos):
         "<p><em>a &lt;b&gt; &amp; c</em></p>"
         '<p><code>&lt;img alt="d"&gt;</code> &lt;img src="e.png"&gt;</p>'
     )
+
+
+def _png(width: int, height: int) -> bytes:
+    """A plain grey picture of that size."""
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        body = kind + data
+        return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body))
+
+    head = struct.pack(">IIBBBBB", width, height, 8, 0, 0, 0, 0)
+    rows = (b"\x00" + b"\x80" * width) * height
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", head)
+        + chunk(b"IDAT", zlib.compress(rows))
+        + chunk(b"IEND", b"")
+    )
+
+
+def _picture(repo: Path, name: str, data: bytes | None = None) -> None:
+    path = repo / name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data or _png(4, 3))
+
+
+def _readme(client, repo: Path, text: str) -> str:
+    """``text`` as softfield's README.md, drawn Formatted."""
+    _write(repo / "README.md", text)
+    html = client.get("/memory?project=softfield").text
+    return _files(_parts(html)["This project"])[-1]["formatted"]
+
+
+def _drawn(html: str) -> list[tuple[str, str]]:
+    """Each picture drawn: its address and its words."""
+    found = re.findall(r'<img src="([^"]*)" alt="([^"]*)">', html)
+    return [(unescape(src), unescape(alt)) for src, alt in found]
+
+
+def _address(name: str, project: str = "softfield") -> str:
+    return f"/memory/picture?project={project}&file={quote(name)}"
+
+
+def _asked_for(client, name: str, project: str = "softfield") -> int:
+    answer = client.get("/memory/picture", params={"project": project, "file": name})
+    return int(answer.status_code)
+
+
+@pytest.mark.parametrize(
+    ("name", "kind"),
+    [
+        ("docs/a.png", "image/png"),
+        ("docs/b.jpg", "image/jpeg"),
+        ("docs/c.JPEG", "image/jpeg"),
+        ("d.gif", "image/gif"),
+        ("docs/deep/e.webp", "image/webp"),
+        ("docs/a picture.png", "image/png"),
+    ],
+)
+@pytest.mark.parametrize(
+    "typed", ['![the words](<{}> "a title")', '<img src="{}" alt="the words">']
+)
+def test_a_picture_of_the_project_named_by_its_readme_is_drawn(
+    memory_client, repos, name, kind, typed
+):
+    repo = repos["softfield"]
+    _picture(repo, name, b"the bytes")
+    html = _readme(memory_client, repo, typed.format(name))
+    assert _drawn(html) == [(_address(name), "the words")]
+    link = f'<a class="pic" href="{_address(name)}" target="_blank" rel="noopener"><img '
+    assert link.replace("&", "&amp;") in html
+    answer = memory_client.get(_address(name))
+    assert (answer.status_code, answer.content) == (200, b"the bytes")
+    assert answer.headers["content-type"] == kind
+    assert answer.headers["x-content-type-options"] == "nosniff"
+
+
+@pytest.mark.parametrize("typed", ["docs/a.png", "./docs/a.png", "/docs/a.png"])
+def test_three_spellings_of_a_path_name_the_same_picture(memory_client, repos, typed):
+    repo = repos["softfield"]
+    _picture(repo, "docs/a.png")
+    html = _readme(memory_client, repo, f"![w]({typed})")
+    assert _drawn(html) == [(_address("docs/a.png"), "w")]
+    assert _asked_for(memory_client, "docs/a.png") == 200
+
+
+def test_a_picture_is_drawn_wherever_the_readme_puts_it(memory_client, repos):
+    repo = repos["softfield"]
+    for n in range(7):
+        _picture(repo, f"{n}.png")
+    typed = (
+        "# ![0](0.png)\n\n- ![1](1.png)\n\n> ![2](2.png)\n\n"
+        "| ![3](3.png) |\n|---|\n| **![4](4.png)** |"
+        "\n\n## Remembered\n\n- ![5](5.png)\n\n## After\n\n<img\n  src='6.png' width=\"390\">"
+    )
+    html = _readme(memory_client, repo, typed)
+    assert _drawn(html) == [(_address(f"{n}.png"), str(n) if n < 6 else "") for n in range(7)]
+    assert all(_asked_for(memory_client, f"{n}.png") == 200 for n in range(7))
+
+
+def test_a_linked_picture_keeps_its_link_and_nests_no_other(memory_client, repos):
+    repo = repos["softfield"]
+    _picture(repo, "a.png")
+    html = _readme(memory_client, repo, "[![w](a.png)](https://example.com/)")
+    assert html == (
+        '<p><a href="https://example.com/">'
+        f'<img src="{_address("a.png").replace("&", "&amp;")}" alt="w"></a></p>'
+    )
+
+
+NOT_DRAWN = [
+    "https://example.com/a.png",
+    "//example.com/a.png",
+    "data:image/png;base64,AAAA",
+    "docs/a.svg",
+    "docs/missing.png",
+    "../outside.png",
+    "docs/../docs/a.png",
+    "%2e%2e/outside.png",
+    "linked.png",
+    "linked-inside.png",
+    "linkdir/a.png",
+    "docs/a.png/..",
+    "docs\\a.png",
+    "folder.png",
+]
+
+
+def _traps(repo: Path) -> None:
+    """A project with one good picture and every kind of trap beside it."""
+    _picture(repo, "docs/a.png")
+    _picture(repo, "ok.png")
+    _picture(repo, "docs/a.svg", b"<svg/>")
+    _picture(repo.parent, "outside.png")
+    (repo / "linked.png").symlink_to(repo.parent / "outside.png")
+    (repo / "linked-inside.png").symlink_to(repo / "docs/a.png")
+    (repo / "linkdir").symlink_to(repo / "docs")
+    (repo / "folder.png").mkdir()
+
+
+@pytest.mark.parametrize("path", NOT_DRAWN)
+def test_anything_else_stays_as_its_words_and_is_not_served(memory_client, repos, path):
+    repo = repos["softfield"]
+    _traps(repo)
+    for typed in (f"![the words]({path})", f'<img src="{path}" alt="the words">'):
+        html = _readme(memory_client, repo, f"{typed} ![ok](ok.png)")
+        assert html.startswith("<p><em>the words</em> <a "), typed
+        assert _drawn(html) == [(_address("ok.png"), "ok")], typed
+        for asked in (path, unquote(path)):
+            assert _asked_for(memory_client, asked) == 404, asked
+    assert _asked_for(memory_client, "ok.png") == 200
+
+
+def test_a_picture_by_its_full_path_on_this_machine_is_not_served(memory_client, repos):
+    repo = repos["softfield"]
+    _traps(repo)
+    outside = str(repo.parent / "outside.png")
+    _readme(memory_client, repo, f"![w]({outside}) ![ok](ok.png)")
+    assert _asked_for(memory_client, outside) == 404
+    assert _asked_for(memory_client, "ok.png") == 200
+
+
+def test_only_what_the_projects_own_readme_names_is_served(memory_client, repos):
+    ours, theirs = repos["softfield"], repos["travel-companion"]
+    for repo in (ours, theirs):
+        _picture(repo, "named.png")
+        _picture(repo, "unnamed.png")
+        _picture(repo, "span.png")
+        _picture(repo, "block.png")
+    _write(ours / ".softfield/project.md", "![w](unnamed.png)\n")
+    _readme(memory_client, ours, "![w](named.png) `![w](span.png)`\n```\n![w](block.png)\n```\n")
+    assert _asked_for(memory_client, "named.png") == 200
+    for name in ("unnamed.png", "span.png", "block.png", "./named.png", "README.md"):
+        assert _asked_for(memory_client, name) == 404, name
+    # another project, with no README; and one nobody registered
+    assert _asked_for(memory_client, "named.png", "travel-companion") == 404
+    assert _asked_for(memory_client, "named.png", "nobody") == 404
+    _write(theirs / "README.md", "![w](unnamed.png)\n")
+    assert _asked_for(memory_client, "unnamed.png", "travel-companion") == 200
+    assert _asked_for(memory_client, "unnamed.png") == 404
+
+
+def test_code_raw_and_the_other_files_are_unchanged(memory_client, repos):
+    repo = repos["softfield"]
+    _picture(repo, "a.png")
+    typed = '`![w](a.png)`\n\n```\n<img src="a.png" alt="w">\n```\n'
+    html = _readme(memory_client, repo, typed)
+    assert html == (
+        "<p><code>![w](a.png)</code></p><pre>&lt;img src=&#34;a.png&#34; alt=&#34;w&#34;&gt;</pre>"
+    )
+    _write(repo / "README.md", "![w](a.png)\n")
+    _write(repo / ".softfield/project.md", "![w](a.png)\n")
+    _write(repo / "AGENTS.md", '<img src="a.png" alt="w">\n')
+    files = _files(_parts(memory_client.get("/memory?project=softfield").text)["This project"])
+    assert files[-1]["raw"] == "![w](a.png)\n"
+    assert [f["formatted"] for f in files if f["name"] != "README.md"].count(
+        "<p><em>w</em></p>"
+    ) == 2
+    assert [len(_drawn(f["formatted"])) for f in files][-1] == 1
+    assert sum(len(_drawn(f["formatted"])) for f in files) == 1
+
+
+def test_a_pictures_words_and_path_make_no_tag(memory_client, repos):
+    repo = repos["softfield"]
+    name = "a'<b>.png"
+    _picture(repo, name)
+    html = _readme(memory_client, repo, f'![x" <i onerror=y>]({name})')
+    assert _drawn(html) == [(_address(name), 'x" <i onerror=y>')]
+    assert "<i " not in html and "<b>" not in html and html.count('"') == 12
+    html = _readme(memory_client, repo, f'<img src="{name}" alt=\'say "hi" <i>\'>')
+    assert _drawn(html) == [(_address(name), 'say "hi" <i>')]
+    assert "<i>" not in html and html.count('"') == 12
+    # a picture typed inside a link's address adds no tag there
+    html = _readme(memory_client, repo, f"[x](https://e.com/![o onclick=z]({name}))")
+    assert "<img" not in html and html.count("<a ") == 1
+    assert re.search(r'<a href="https://e\.com/[^"<>]*">x</a>', html), html
+
+
+def _show(page, client) -> None:
+    """The Memory page with its pictures loaded: ``open_page`` answers in text only."""
+
+    def serve(route) -> None:
+        answer = client.get(route.request.url.removeprefix(ORIGIN))
+        kind = answer.headers["content-type"]
+        route.fulfill(status=answer.status_code, body=answer.content, content_type=kind)
+
+    open_page(page, client, "/memory?project=softfield")
+    page.route("**/memory/picture*", serve)
+    page.context.route("**/memory/picture*", serve)  # the new tab's
+    page.reload()
+    page.evaluate("() => document.querySelectorAll('details').forEach((d) => { d.open = true; })")
+
+
+@pytest.mark.parametrize("width", [390, 1280])
+def test_a_picture_is_drawn_whole_in_the_reading_box_and_a_tap_opens_it(
+    page, memory_client, repos, width
+):
+    repo = repos["softfield"]
+    _picture(repo, "wide.png", _png(1440, 900))
+    _picture(repo, "tall.png", _png(390, 844))
+    _write(
+        repo / "README.md",
+        "![w](wide.png)\n\n![t](tall.png)\n\n- ![w](wide.png)\n\n| ![w](wide.png) |\n|---|\n",
+    )
+    asked: list[str] = []
+    page.on("request", lambda r: asked.append(r.url))
+    page.set_viewport_size({"width": width, "height": 844})
+    _show(page, memory_client)
+    pictures = page.locator('.mem-file[data-key="softfield/README.md"] .formatted img')
+    assert pictures.count() == 4
+    for picture in pictures.all():
+        picture.scroll_into_view_if_needed()
+        picture.evaluate("(i) => i.decode()")
+        size = picture.evaluate(
+            "(i) => { const box = i.closest('.text'), r = i.getBoundingClientRect();"
+            " const b = box.getBoundingClientRect();"
+            " return {w: r.width, h: r.height, left: r.left - b.left, right: b.right - r.right,"
+            " room: box.clientHeight, ratio: i.naturalWidth / i.naturalHeight}; }"
+        )
+        assert size["w"] > 50 and size["h"] > 50, size
+        assert size["h"] <= size["room"] and size["left"] >= 0 and size["right"] >= 0, size
+        assert abs(size["w"] / size["h"] - size["ratio"]) < 0.05, size
+    assert page.evaluate("() => document.documentElement.scrollWidth") <= width
+    first = pictures.first
+    first.scroll_into_view_if_needed()
+    with page.expect_popup() as tab:
+        first.click()
+    tab.value.wait_for_load_state()
+    assert tab.value.url == ORIGIN + _address("wide.png")
+    assert tab.value.evaluate("() => document.images[0].naturalWidth") == 1440
+    assert all(url.startswith(ORIGIN) for url in asked), asked
+
+
+def test_the_page_asks_no_other_site_for_a_picture(page, memory_client, repos):
+    _write(
+        repos["softfield"] / "README.md",
+        '![w](https://example.com/a.png) <img src="//example.com/b.png" alt="w">\n',
+    )
+    asked: list[str] = []
+    page.on("request", lambda r: asked.append(r.url))
+    _show(page, memory_client)
+    page.wait_for_load_state("networkidle")
+    assert asked and all(url.startswith(ORIGIN) for url in asked), asked
 
 
 def test_formatted_shows_a_script_tag_as_text_in_code_and_cells(memory_client, repos):

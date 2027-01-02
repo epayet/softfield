@@ -29,3 +29,10 @@ The Memory page's Formatted view of a project's `README.md` draws the pictures t
 - a picture's words and path are escaped: a quote or a `<` in either makes no tag
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

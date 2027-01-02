@@ -2326,6 +2326,9 @@ form.dropping .tray:not(:empty) { outline: 1px dashed var(--hazard); outline-off
 .mem-file .formatted h5.rem, .mem-file .formatted ul.rem { color: var(--memory); }
 .mem-file .formatted blockquote { margin: 0 0 10px; padding: 4px 10px; border-left: 3px solid var(--rule); color: var(--muted); }
 .mem-file .formatted p { margin: 0 0 8px; }
+/* a README's picture, whole within the reading box (F335 D13), in a table cell too */
+.mem-file .formatted .pic { display: inline-block; max-width: 100%; border: 1px solid var(--rule); background: var(--bay); }
+.mem-file .formatted img { display: block; max-width: min(100%, calc(100vw - 100px)); max-height: 280px; width: auto; height: auto; }
 .mem-file .formatted ul, .mem-file .formatted ol { margin: 0 0 8px; padding-left: 18px; }
 .mem-file .formatted li { margin: 0 0 6px; }
 .mem-file .formatted strong { color: var(--fg); }

@@ -2,17 +2,21 @@
 then each file a job is told, in three parts named for whose they are. Your preferences and
 Shipped with Softfield are the factory's; This project follows the picker. Each file reads
 formatted or raw (D19); the owner edits their own and the project's rules in place (F401) or by
-hand, and a suggestion's plate posts its verb or Drop as everywhere else."""
+hand, and a suggestion's plate posts its verb or Drop as everywhere else. The README's pictures
+that are files of the project are drawn, and served from /memory/picture (F335 D13)."""
 
 import json
 import re
 import sqlite3
 from collections.abc import Callable
 from dataclasses import dataclass, replace
+from html import escape as escape_text
+from html import unescape
 from pathlib import Path
+from urllib.parse import quote, unquote
 
-from fastapi import APIRouter, Request
-from fastapi.responses import HTMLResponse
+from fastapi import APIRouter, HTTPException, Request
+from fastapi.responses import HTMLResponse, Response
 from markupsafe import Markup, escape
 
 from factory_dashboard import queries
@@ -212,27 +216,101 @@ _FENCE = re.compile(r"([ \t]*)(`{3,})[^`]*")
 # the row under a table's header: |---|:---:|
 _TABLE_RULE = re.compile(r"\|(?:[ \t]*:?-+:?[ \t]*(?:\||$))+")
 _CELL_END = re.compile(r"(?<!\\)\|")
-# a code span, kept as typed, or an image and its words: Markdown's, or an <img> tag's alt
+# a code span, kept as typed, or an image: Markdown's words and address, or an <img> tag
 _IMAGE = re.compile(
-    r"(`[^`]+`)|!\[([^\]]*)\]\((?:[^()]|\([^()]*\))*\)|<img\s(?:[^>]*\s)?alt=\"([^\"]*)\"[^>]*>"
+    r"(`[^`]+`)|!\[([^\]]*)\]\(((?:[^()]|\([^()]*\))*)\)"
+    r"""|<img\s(?:[^>"']|"[^"]*"|'[^']*')*>"""
 )
-# stand for <em> and </em> while ``inline_html`` and ``_to_html`` escape the text around them
-_EM, _END_EM = "\x01", "\x02"
+# an <img> tag's attributes, each value quoted either way or bare
+_ATTRIBUTE = re.compile(r"""\s([^\s"'=<>/]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?""")
+# stands for one image, as typed, while ``inline_html`` and ``_to_html`` escape the text around it
+_MARK, _END_MARK = "\x01", "\x02"
+_MARKED = re.compile(f"{_MARK}([0-9a-f]+){_END_MARK}")
+# the pictures drawn (F335 D13): no svg, which can run a script
+_KINDS = {
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
+# another site (a scheme or //), or a backslash
+_ELSEWHERE = re.compile(r"[a-zA-Z][\w+.-]*:|//|.*\\")
+# a picture's name in the project → the address it is drawn from, or None to show its words
+Address = Callable[[str], str | None]
 
 
-def _no_images(text: str) -> str:
-    """``text`` with each image as its words, marked for italics."""
-    return _IMAGE.sub(lambda found: found[1] or f"{_EM}{found[2] or found[3] or ''}{_END_EM}", text)
+def _mark_images(text: str) -> str:
+    """``text`` with each image outside a code span marked."""
+    return _IMAGE.sub(
+        lambda found: found[1] or f"{_MARK}{found[0].encode().hex()}{_END_MARK}", text
+    )
 
 
-def _italics(html: str) -> Markup:
-    """Escaped ``html`` with the marks of ``_no_images`` as tags."""
-    plain = str(html)  # Markup's own replace would escape the tags
-    return Markup(plain.replace(_EM, "<em>").replace(_END_EM, "</em>"))  # noqa: S704 (escaped)
+def _image(typed: str) -> tuple[str | None, str]:
+    """An image's words (None for an <img> with no alt) and its path."""
+    found = _IMAGE.fullmatch(typed)
+    if found is not None and found[3] is not None:  # Markdown: path or <path>, then a title
+        address = found[3].strip()
+        if address.startswith("<") and ">" in address:
+            return found[2], address[1 : address.index(">")]
+        return found[2], address.split(maxsplit=1)[0] if address else ""
+    values = {
+        one[1].lower(): unescape(one[2] or one[3] or one[4] or "")
+        for one in _ATTRIBUTE.finditer(typed[4:])
+    }
+    return values.get("alt"), values.get("src", "")
+
+
+def _picture_name(path: str) -> str | None:
+    """``path`` as a picture's name inside the project (``./a`` and ``/a`` are ``a``); None for
+    another site, another kind of file or a path with ``..``."""
+    name = unquote(path)
+    if _ELSEWHERE.match(name) or "\0" in name:
+        return None
+    steps = [step for step in name.split("/") if step not in ("", ".")]
+    if not steps or ".." in steps or Path(steps[-1]).suffix.lower() not in _KINDS:
+        return None
+    return "/".join(steps)
+
+
+def _picture_file(repo: Path, name: str) -> Path | None:
+    """The file ``name`` (from ``_picture_name``) of ``repo``, reached through no link."""
+    path = repo
+    for step in name.split("/"):
+        path = path / step
+        if path.is_symlink():
+            return None
+    return path if path.is_file() else None
+
+
+def _draw_images(html: str, address: Address | None) -> Markup:
+    """Escaped ``html`` with each mark of ``_mark_images`` drawn: the picture when ``address``
+    has one for it, else its words in italics."""
+
+    def one(mark: re.Match[str]) -> str:
+        typed = bytes.fromhex(mark[1]).decode()
+        words, path = _image(typed)
+        before = mark.string[: mark.start()]
+        if before.rfind("<") > before.rfind(">"):  # inside a tag, a link's address: no tag there
+            return str(escape(words or ""))
+        name = _picture_name(path)
+        url = address(name) if address and name else None
+        if url is None:
+            if words is None:  # an <img> with no alt stays as typed
+                return escape_text(typed, quote=False)
+            return f"<em>{escape_text(words, quote=False)}</em>"
+        image = Markup('<img src="{}" alt="{}">').format(url, words or "")
+        if before.count("<a ") > before.count("</a>"):  # a linked picture keeps its own link
+            return str(image)
+        link = Markup('<a class="pic" href="{}" target="_blank" rel="noopener">{}</a>')
+        return str(link.format(url, image))
+
+    return Markup(_MARKED.sub(one, str(html)))  # noqa: S704 (escaped)
 
 
 def _inline(text: str) -> Markup:
-    return _italics(inline_html(_no_images(text)))
+    return inline_html(_mark_images(text))
 
 
 def _fence_end(lines: list[str], at: int) -> int | None:
@@ -304,10 +382,10 @@ def _blocks(lines: list[str]) -> Markup:
             out.append(Markup("<p>{}</p>").format(_inline(" ".join(paragraph))))
             paragraph.clear()
         if items:
-            out.append(_italics(_to_html(_no_images("\n".join(items)))))
+            out.append(Markup(_to_html(_mark_images("\n".join(items)))))  # noqa: S704
             items.clear()
         if quote:
-            inner = _italics(_to_html(_no_images("\n".join(quote))))
+            inner = Markup(_to_html(_mark_images("\n".join(quote))))  # noqa: S704
             out.append(Markup("<blockquote>{}</blockquote>").format(inner))
             quote.clear()
 
@@ -372,25 +450,44 @@ def _remembered_blocks(conn: sqlite3.Connection, lines: list[str], project: str 
     )
 
 
-def formatted_html(conn: sqlite3.Connection, text: str, project: str | None) -> Markup:
+def formatted_html(
+    conn: sqlite3.Connection, text: str, project: str | None, address: Address | None = None
+) -> Markup:
     """D19: ``text`` formatted: ``#`` to ``####`` headings, ``> `` quotes, code blocks,
     tables, paragraphs and lists, all of it escaped. The ``## Remembered`` section keeps the
-    memory colour and its source links, as in Raw."""
-    lines = text.replace(_EM, "").replace(_END_EM, "").split("\n")
+    memory colour and its source links, as in Raw. An image is its words in italics, unless
+    ``address`` has a picture for it."""
+    lines = text.replace(_MARK, "").replace(_END_MARK, "").split("\n")
     code = _fenced(lines)
     at = next(
         (n for n, row in enumerate(lines) if row.rstrip() == memory.HEADING and n not in code),
         None,
     )
     if at is None:
-        return _blocks(lines)
+        return _draw_images(_blocks(lines), address)
     after = range(at + 1, len(lines))
     end = next((n for n in after if lines[n].startswith("## ") and n not in code), len(lines))
-    return (
+    drawn = (
         _blocks(lines[:at])
         + _remembered_blocks(conn, lines[at:end], project)
         + _blocks(lines[end:])
     )
+    return _draw_images(drawn, address)
+
+
+def _formatted_file(
+    conn: sqlite3.Connection, file: memory.MemoryFile, project: str, repo: Path | None
+) -> Markup:
+    """``file`` formatted; only the project's README.md has its pictures drawn (D13)."""
+    address: Address | None = None
+    if repo is not None and file.part == memory.PROJECT and file.name == memory.README:
+
+        def address(name: str) -> str | None:
+            if _picture_file(repo, name) is None:
+                return None
+            return f"/memory/picture?project={quote(project)}&file={quote(name)}"
+
+    return formatted_html(conn, file.text, _own_project(file, project), address)
 
 
 def changed_words(file: memory.MemoryFile) -> str:
@@ -434,6 +531,22 @@ def memory_page(request: Request, conn: Db, project: Project) -> HTMLResponse:
             "whose": whose,
             "editing": lambda f: editing(conn, f, project),
             "text_html": lambda f: text_html(conn, f.text, _own_project(f, project)),
-            "formatted_html": lambda f: formatted_html(conn, f.text, _own_project(f, project)),
+            "formatted_html": lambda f: _formatted_file(conn, f, project, repo),
         },
     )
+
+
+@router.get("/memory/picture")
+def memory_picture(conn: Db, project: Project, file: str = "") -> Response:
+    """A picture the project's README.md names (F335 D13). The dashboard has no password: any
+    other file is 404, by the very rule that draws the page."""
+    repo = _repo(conn, project)
+    people = readme(repo)
+    named: list[str] = []
+    if people is not None:
+        formatted_html(conn, people.text, None, lambda name: named.append(name))
+    path = _picture_file(repo, file) if repo is not None and file in named else None
+    if path is None:
+        raise HTTPException(404, "no such picture")
+    headers = {"Cache-Control": "no-cache", "X-Content-Type-Options": "nosniff"}
+    return Response(path.read_bytes(), media_type=_KINDS[path.suffix.lower()], headers=headers)
