@@ -9,6 +9,7 @@ from datetime import timedelta
 from html import unescape
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from fastapi import Request
@@ -780,18 +781,21 @@ def test_a_set_aside_thread_is_on_no_desk_group_and_not_in_the_planning_count(
 # --- the 20 latest archived threads (F440 D6) -----------------------------------------------
 
 
-def _make_archived_threads(db_path: Path, project_id: int, count: int) -> None:
-    """Create ``count`` archived threads (f100 to f100+count-1), newest first."""
+def _make_archived_threads(db_path: Path, project_id: int, count: int) -> list[str]:
+    """Create ``count`` archived threads (f1000 on, ids rising), each archived at its own time,
+    in an order that is not the ids' order; their links, latest archived first. ``count`` must
+    share no factor with 8, so that no two times are the same."""
+    minutes_ago = {f"f1{i:03d}": i * 8 % count + 1 for i in range(count)}
 
     def write(conn: sqlite3.Connection) -> None:
-        for i in range(count):
-            card = f"f1{i:03d}"
-            metrics.planner_thread(conn, project_id, card, _at(timedelta(hours=count - i)))
+        for card, minutes in minutes_ago.items():
+            metrics.planner_thread(conn, project_id, card, _at(timedelta(hours=2)))
             found = metrics.find_thread(conn, project_id, card)
             assert found is not None, card
-            metrics.set_thread_archived(conn, found["id"], _at(timedelta(hours=1)), "done")
+            metrics.set_thread_archived(conn, found["id"], _at(timedelta(minutes=minutes)), "done")
 
     _write(db_path, write)
+    return [f"/planning/{card}" for card in sorted(minutes_ago, key=minutes_ago.__getitem__)]
 
 
 def test_the_archived_fold_shows_the_total_count_in_its_heading(planning, db_path, serve):
@@ -806,15 +810,11 @@ def test_the_archived_fold_shows_the_total_count_in_its_heading(planning, db_pat
 def test_the_archived_fold_shows_twenty_rows_and_a_link_when_more_than_twenty(
     planning, db_path, serve
 ):
-    """With 21 archived threads 20 rows show, latest first, and a line says 'the 20 latest show'
-    with a link 'all 21 ›'."""
-    _make_archived_threads(db_path, planning, 21)
+    """With 21 archived threads the 20 latest archived show, latest first, and a line says
+    'the 20 latest show' with a link 'all 21 ›'."""
+    latest_first = _make_archived_threads(db_path, planning, 21)
     html = _page(serve())
-    items = _archived(html)
-    assert len(items) == 20
-    # All archived at the same time: sorted by id DESC (highest first)
-    assert items[0][0] == "/planning/f1020"
-    assert items[-1][0].startswith("/planning/f10")
+    assert [link for link, _ in _archived(html)] == latest_first[:20]  # the oldest is left out
     found = re.search(r'<details id="archived"(.*?)</details>', html, re.S)
     assert found is not None
     assert "the 20 latest show" in _text(found[1])
@@ -825,19 +825,20 @@ def test_the_archived_fold_shows_twenty_rows_and_a_link_when_more_than_twenty(
 def test_the_all_link_opens_the_page_with_archived_all(planning, db_path, serve):
     """Following the link's own address gives a page of the same project, the Archived fold open,
     all 21 rows in it and no "the 20 latest show" line."""
-    _make_archived_threads(db_path, planning, 21)
-    html = _page(serve())
-    found = re.search(r'<details id="archived"(.*?)</details>', html, re.S)
+    latest_first = _make_archived_threads(db_path, planning, 21)
+    client = serve()
+    found = re.search(r'<details id="archived"(.*?)</details>', _page(client), re.S)
     assert found is not None
     link_match = re.search(r'<a href="([^"]*)">all \d+ ›</a>', found[1])
     assert link_match is not None
-    href = link_match[1]
-    client = serve()
+    href = unescape(link_match[1])
+    assert parse_qs(urlsplit(href).query)["project"] == [PROJECT]
     response = client.get(href)
     assert response.status_code == 200
     page_html = str(response.text)
-    archived_items = _archived(page_html)
-    assert len(archived_items) == 21
+    assert re.search(r'<details id="archived"[^>]*\sopen\b', page_html)
+    assert [link for link, _ in _archived(page_html)] == latest_first
+    assert "the 20 latest show" not in _text(page_html)
 
 
 def test_no_all_line_when_twenty_or_fewer(planning, db_path, serve):

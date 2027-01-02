@@ -27,3 +27,10 @@ The order is set by `def archived_lists` in `factory_dashboard/planning_page.py`
 - the followed page is asserted to have the Archived `<details>` open, all 21 rows, no "the 20 latest show" line, and the link's address is asserted to carry `project=` with the test's project
 - the listed `tests:` pass
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
