@@ -855,6 +855,8 @@ def test_bootstrap_asks_for_adr_00s_kinds_and_its_open_questions_as_choices():
     }
     assert "each has a `kind`, following the rule above this guide" in items["6"]
     assert "number the `info` points first" not in guide  # pointed at, not repeated
+    # the summary names what waits for them: a choice is no point of the reply any more
+    assert "(ADR 00's choices by title, and each `question` point by its number)" in items["6"]
     assert "An open question you went ahead on is a `choice` key point of ADR 00" in items["7"]
     assert "write ADR 00 and the skeleton with your pick" in items["7"]
     assert "don't ask it again as a point" in items["7"]

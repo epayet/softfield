@@ -11,7 +11,7 @@ When you start a project from the Projects page, the review of its ADR 00 reads 
 
 ## Decisions
 - **D1: one rule, one place.** The planner's rule on key points (the three kinds, their order, a choice's options and pick, plain words) becomes a constant in `runner/prompts.py`, as `PLAIN_MEMORY` is. The planner's prompts and the setup's prompt (`SETUP`) both paste it; the guide points at it and doesn't repeat it.
-- **D2: an open question the setup went ahead on is a choice** among ADR 00's key points. ADR 00 and the skeleton are written with the pick, so accepting needs no further change. It isn't asked a second time as a point of the reply.
+- **D2: an open question the setup went ahead on is a choice** among ADR 00's key points. ADR 00 and the skeleton are written with the pick, so accepting needs no further change. It isn't asked a second time as a point of the reply; the reply's summary names it by its title (the review, 2027-01-02).
 - **D3: what stops the setup stays a written question**: npm is missing, or the language can't be set up from the page. No pick has been built, so accepting would approve nothing that works.
 - **D4: only the Projects page's setup changes.** The terminal session (`softfield init`) asks in the chat, as now.
 - **Builds on:** F67's kinds and choices. **Makes removable:** the guide's line asking for "your recommendation and the alternatives" as a `question` point, replaced in the same ticket.

@@ -165,9 +165,9 @@ rules for this session above hold, but for the chat:
    `key_points` are ADR 00 as `runner/instructions/author/owner.md` says ("Reviewing an ADR with
    the owner"): what the project is, what it's built with, how it is tested and run, what's
    protected and why, what stays out, one line each; each has a `kind`, following the rule above
-   this guide. The owner reads two summaries first: the text
-   before the block, at most three short sentences and under 300 characters, on what is set up and
-   what you need from them (each `question` point by its number), with nothing else outside the
+   this guide. The owner reads two summaries first: the text before the block, at most three short
+   sentences and under 300 characters, on what is set up and what you need from them (ADR 00's
+   choices by title, and each `question` point by its number), with nothing else outside the
    block; and the proposal's `tldr`, one or two short sentences on what approving it does and its
    main cost or risk.
 7. **Decide, and let them change it.** An open question you went ahead on is a `choice` key point

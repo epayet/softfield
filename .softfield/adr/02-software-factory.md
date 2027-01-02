@@ -1772,6 +1772,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** both faults showed only when the lookup and the command were run on a ticket that is really waiting (F10's first); the tests' small repo has no long history and no moved folder.
 - **Decisions affected:** the end of F25's D1: a lead ticket queued 14 days ago or more is now checked again when it is picked, by its own job.
 
+### F458 (2027-01-02): a new project's setup asks its open questions as choices ([review](../reviews/f458-when-a-new-project-is-being.md))
+
+- **Q1:** one lead ticket (difficulty 2) by Sonnet at the first attempt (under 3 minutes, $0.42). No checkpoint. Review round 1: one should-fix point, the setup's summary told to name only its `question` points, so a choice went unannounced; fixed by the review. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** the gap was the plan's: it moved the open questions out of the reply's points and left the sentence that announces them. No setup has run since the change, so a real one is the owner's check.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
