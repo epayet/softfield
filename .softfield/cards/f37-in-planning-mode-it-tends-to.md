@@ -27,6 +27,11 @@ The planner's brief already says "name a card with its title" (`runner/prompts.p
 - **D3 Where:** a lead message's text (with points too, inside Full reply), each point's title, answer and action, the runner's messages, and a proposal's key points on its review page. Not the board, desk or Overview: their rows are already names.
 - **D4 What doesn't change:** the planner's block (no new field), the points' order and comments, the review sheet of a milestone.
 
+## Before and after
+- `/planning/f173`, tap "Earlier in this thread (2)"
+- `/planning/f474/proposals/f474-adr-69`
+- `/planning/m59?project=travel-companion`
+
 ## Tickets
 | # | Ticket | Who | d | Depends on | What |
 |---|---|---|---|---|---|

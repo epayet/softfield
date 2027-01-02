@@ -18,6 +18,13 @@ from tests.factory_dashboard.conftest import (
     watch_requests,
 )
 from tests.factory_dashboard.test_coming import ASKED, PNG, _asked_changes
+from tests.factory_dashboard.test_merges import (
+    _ADR_NAMED,
+    _F42_LINK,
+    _NAMED,
+    _NUMBERS,
+    _named_rows,
+)
 from tests.factory_dashboard.test_planning import (
     _SEVEN_POINTS,
     MESSAGE,
@@ -643,55 +650,13 @@ def test_a_message_change_that_isnt_stored_leaves_the_editor_open(page, planning
 
 # --- every number the lead writes links to what it names (F37 D2, D3) -------------------------
 
-_F42 = "The space for me to scroll extraordinarily far"
-_ADR_29 = "The lead looks at a blocked ticket before the owner does"
-_NUMBERS = (
-    "F42 waits for F15, Reprioritising tickets and f15-06-card-actions; f63-01 runs late,"
-    " F50 is on main; f99-09 and F777 name nothing, as ADR 29 says."
-)
-# what _NUMBERS shows on a thread, each as the page draws it
-_F42_LINK = (
-    f'<a class="ref" href="/planning/f42?project=coucou" title="{_F42}">F42'
-    '<span class="named">, The space for me to scroll…</span></a>'
-)
-_F15_LINK = (
-    '<a class="ref" href="/planning/f15?project=coucou" title="Reprioritising tickets">F15</a>'
-    ", Reprioritising tickets"
-)
-_F50_LINK = '<a class="ref" href="/planning/f50?project=coucou">F50</a> is on main'
-_TICKET_LINK = (
-    '<a class="ref" href="/tickets/f15-06-card-actions?project=coucou">f15-06-card-actions</a>'
-)
-_SHORT_LINK = (
-    '<a class="ref" href="/tickets/f63-01-desk-order?project=coucou" title="f63-01-desk-order">'
-    'f63-01<span class="named">, desk order</span></a>'
-)
-_ADR_NAMED = (
-    f'<span class="ref-plain" title="{_ADR_29}">ADR 29'
-    '<span class="named">, The lead looks at a blocked ticket…</span></span>'
-)
-_NAMED = (_F42_LINK, _F15_LINK, _F50_LINK, _TICKET_LINK, _SHORT_LINK, _ADR_NAMED)
-
 
 def _numbers_thread(db_path: Path, project_id: int, checkout: Path) -> None:
-    """F42 and F50 have docs on main, F15 and F42 milestone rows with titles; two tickets and
-    ADR 29. On f6's thread: the runner's message, the owner's, the lead's plain reply, then its
+    """On f6's thread: the runner's message, the owner's, the lead's plain reply, then its
     latest with ``_NUMBERS`` in its text and in one point's title, answer and action."""
-    cards = checkout / ".softfield" / "cards"
-    cards.mkdir(parents=True)
-    (cards / "f42-the-space.md").write_text("# Milestone F42: The space\n")
-    (cards / "f50-on-main.md").write_text("# Milestone F50: On main\n")
-    adrs = checkout / ".softfield" / "adr"
-    adrs.mkdir(parents=True)
-    (adrs / "29-the-lead-looks.md").write_text(f"# ADR 29: {_ADR_29}\n\n## Status\nAccepted\n")
+    _named_rows(db_path, project_id, checkout)
 
     def write(conn: sqlite3.Connection) -> None:
-        metrics.upsert_milestone(conn, project_id, "f42-the-space", title=_F42)
-        metrics.upsert_milestone(
-            conn, project_id, "f15-reprioritising", title="Reprioritising tickets"
-        )
-        metrics.upsert_ticket(conn, project_id, "f15-06-card-actions")
-        metrics.upsert_ticket(conn, project_id, "f63-01-desk-order")
         f6 = metrics.planner_thread(conn, project_id, "f6", _at(timedelta(hours=5)))["id"]
         metrics.add_planner_message(conn, f6, "runner", _at(timedelta(hours=4)), _NUMBERS)
         owner = "Is F42 <b>done</b>?"

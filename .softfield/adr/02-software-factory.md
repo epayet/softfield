@@ -1730,6 +1730,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the test of "the first line that begins with these words" used words only one line began with, so taking the last one passed too. A test of "the first" needs at least two to choose from.
 - **Decisions affected:** ADR 28 item 1: `look page` takes `--from` and a section in the address; the limit stays at 40,000 characters a look.
 
+### F37 (2027-01-02): a number the lead writes links to what it names ([review](../reviews/f37-in-planning-mode-it-tends-to.md))
+
+- **Q1:** the thread's links (difficulty 5) failed three times on local Qwen with no edit and went to the lead; the review page's (difficulty 3) passed on Qwen at the first attempt; its test fix failed twice on Qwen, then Sonnet did it in 4 minutes; the writing rule (difficulty 2) by Sonnet at the first attempt. Review round 1: four should-fix points, three fixed by the review, one waiting for the owner to keep a memory line. Score 7.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan was ten weeks old when its last ticket ran. It put the rule in the author's `owner.md`, which the owner's own file has replaced since, so no lead job here reads it. And every test used F-numbers, while most other projects number their cards M: two gaps no test on the sample data could show, and one look at another project's page did.
+- **Decisions affected:** ADR 59: a rule for this owner goes in through a memory line, not the author's default file.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

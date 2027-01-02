@@ -129,13 +129,13 @@ class Names:
 
 
 _NAMED_LEN = 40  # a name the page adds is cut to this many letters, at a word
-_SAID_LEN = 12  # the lead already named it when ", " and this much of the title follow
+_SAID_LEN = 12  # the lead already named it when this much of its name follows the number
 _ADR_HEADING_RE = re.compile(r"^# ADR \d+: (.+?)\s*$", re.MULTILINE)
-# A path, or a number that may name something: ADR 29, a card (F37), a ticket (f15-06-card-actions,
-# bug-31-…, or a short f63-01)
+# A path, or a number that may name something: ADR 29, a card (F37, or another project's M17), a
+# ticket (f15-06-card-actions, bug-31-…, or a short f63-01)
 _REF_RE = re.compile(
     r"/planning/(?P<path>[a-z][a-z0-9-]+)"
-    r"|(?<![\w/-])(?:ADR (?P<adr>\d+)|F(?P<card>\d+)"
+    r"|(?<![\w/-])(?:ADR (?P<adr>\d+)|(?P<card>[A-Z]+\d+)"
     r"|(?P<ticket>(?:[a-z]+\d+|bug)-\d+(?:-[a-z0-9]+)*))(?![\w-])"
 )
 
@@ -171,9 +171,8 @@ def _cut(title: str) -> str:
 
 def _named(escaped: str, end: int, title: str) -> str:
     """The muted ", <title>" the page adds after a number ending at ``end``; "" when the lead
-    wrote the name there already."""
-    said = escaped[end : end + 2 + _SAID_LEN].lower()
-    if said == f", {_escape(title)}"[: 2 + _SAID_LEN].lower():
+    wrote the name there already: "F22, Archive…", "F22 (Archive…)" or "F22: Archive…"."""
+    if escaped[end:].lstrip(" ,:(").lower().startswith(_escape(title)[:_SAID_LEN].lower()):
         return ""
     return f'<span class="named">, {_escape(_cut(title))}</span>'
 
@@ -196,7 +195,7 @@ def _text_with_links(text: str, q: str = "", names: Names | None = None) -> str:
             added = _named(escaped, m.end(), title)
             return f'<span class="ref-plain" title="{_escape(title)}">{m[0]}{added}</span>'
         if m["card"]:
-            key = f"f{m['card']}"
+            key = m["card"].lower()
             if key not in names.known and key not in names.titles:
                 return m[0]
             title = names.titles.get(key)
@@ -209,11 +208,9 @@ def _text_with_links(text: str, q: str = "", names: Names | None = None) -> str:
         longer = [t for t in names.tickets if t.startswith(f"{ticket}-")]
         if len(longer) != 1:
             return m[0]
-        words = longer[0][len(ticket) + 1 :].replace("-", " ")
-        return (
-            f'<a class="ref" href="/tickets/{longer[0]}{href}" title="{longer[0]}">{ticket}'
-            f'<span class="named">, {words}</span></a>'
-        )
+        whole = longer[0]
+        added = _named(escaped, m.end(), whole[len(ticket) + 1 :].replace("-", " "))
+        return f'<a class="ref" href="/tickets/{whole}{href}" title="{whole}">{ticket}{added}</a>'
 
     return _REF_RE.sub(link, escaped)
 

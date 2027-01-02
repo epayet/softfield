@@ -87,11 +87,12 @@ def _names(conn: sqlite3.Connection, project_id: int | None, repo: Path | None) 
     )
 
 
-_POINT_WORDS = ("title", "answer", "action")
+_POINT_WORDS = ("title", "answer", "action", "text")  # a reply's point, or a proposal's key point
 
 
 def _point_links(point: dict[str, object], q: str, names: Names) -> dict[str, object]:
-    """A lead's point with its words as HTML too (``title_html`` and so on), linked."""
+    """A lead's point with its words as HTML too (``title_html`` and so on), linked. The review
+    page's key points use it too."""
     linked = {
         f"{key}_html": _text_with_links(str(point[key]), q, names)
         for key in _POINT_WORDS

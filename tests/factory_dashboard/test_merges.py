@@ -2,8 +2,13 @@
 links. The helpers shared with the desk and the thread page stay in ``test_planning``."""
 
 import re
+import sqlite3
 from datetime import timedelta
+from pathlib import Path
 
+import pytest
+
+from factory_dashboard.merges import Names, _text_with_links
 from runner import metrics
 from tests.factory_dashboard.conftest import _at
 from tests.factory_dashboard.test_planning import _finished, _review, _write
@@ -611,6 +616,100 @@ def test_lead_message_path_becomes_link(planning, db_path, serve):
     client = serve()
     html = client.get("/planning/f6").text
     assert '<a href="/planning/f95?project=coucou">/planning/f95</a>' in html
+
+
+# What a thread and a proposal's review page show for _NUMBERS, once _named_rows is written;
+# their tests (test_thread_messages, test_proposal) import these
+_F42 = "The space for me to scroll extraordinarily far"
+_ADR_29 = "The lead looks at a blocked ticket before the owner does"
+_NUMBERS = (
+    "F42 waits for F15, Reprioritising tickets and f15-06-card-actions; f63-01 runs late,"
+    " F50 is on main; f99-09 and F777 name nothing, as ADR 29 says."
+)
+_F42_LINK = (
+    f'<a class="ref" href="/planning/f42?project=coucou" title="{_F42}">F42'
+    '<span class="named">, The space for me to scroll…</span></a>'
+)
+_F15_LINK = (
+    '<a class="ref" href="/planning/f15?project=coucou" title="Reprioritising tickets">F15</a>'
+    ", Reprioritising tickets"
+)
+_F50_LINK = '<a class="ref" href="/planning/f50?project=coucou">F50</a> is on main'
+_TICKET_LINK = (
+    '<a class="ref" href="/tickets/f15-06-card-actions?project=coucou">f15-06-card-actions</a>'
+)
+_SHORT_LINK = (
+    '<a class="ref" href="/tickets/f63-01-desk-order?project=coucou" title="f63-01-desk-order">'
+    'f63-01<span class="named">, desk order</span></a>'
+)
+_ADR_NAMED = (
+    f'<span class="ref-plain" title="{_ADR_29}">ADR 29'
+    '<span class="named">, The lead looks at a blocked ticket…</span></span>'
+)
+_NAMED = (_F42_LINK, _F15_LINK, _F50_LINK, _TICKET_LINK, _SHORT_LINK, _ADR_NAMED)
+
+
+def _named_rows(db_path: Path, project_id: int, checkout: Path) -> None:
+    """What ``_NUMBERS`` names: F42 and F50 have docs on main, F15 and F42 milestone rows with
+    titles; two tickets and ADR 29."""
+    cards = checkout / ".softfield" / "cards"
+    cards.mkdir(parents=True, exist_ok=True)
+    (cards / "f42-the-space.md").write_text("# Milestone F42: The space\n")
+    (cards / "f50-on-main.md").write_text("# Milestone F50: On main\n")
+    adrs = checkout / ".softfield" / "adr"
+    adrs.mkdir(parents=True, exist_ok=True)
+    (adrs / "29-the-lead-looks.md").write_text(f"# ADR 29: {_ADR_29}\n\n## Status\nAccepted\n")
+
+    def write(conn: sqlite3.Connection) -> None:
+        metrics.upsert_milestone(conn, project_id, "f42-the-space", title=_F42)
+        metrics.upsert_milestone(
+            conn, project_id, "f15-reprioritising", title="Reprioritising tickets"
+        )
+        metrics.upsert_ticket(conn, project_id, "f15-06-card-actions")
+        metrics.upsert_ticket(conn, project_id, "f63-01-desk-order")
+
+    _write(db_path, write)
+
+
+_NAMES = Names(
+    titles={"f11": "Test", "f22": "Archive at the bottom", "m17": "Ask for a map"},
+    tickets={"m59-03-photo-step-buttons"},
+    adrs={29: "The lead looks at a blocked ticket"},
+)
+
+
+@pytest.mark.parametrize(
+    ("said", "shown"),
+    [
+        ("M17 waits", "M17, Ask for a map waits"),  # most projects number their cards M
+        ("M4 and Q8 name nothing", "M4 and Q8 name nothing"),
+        ("M17's map", "M17, Ask for a map's map"),
+        ("m59-03 is next", "m59-03, photo step buttons is next"),
+    ],
+)
+def test_a_bare_number_gains_its_name(said, shown):
+    """F37 D2, in the reader's words: a number that names nothing stays as it is."""
+    html = _text_with_links(said, "?project=p", _NAMES)
+    assert re.sub(r"<[^>]+>", "", html) == shown
+    if said.startswith("M17"):
+        assert html.startswith('<a class="ref" href="/planning/m17?project=p"')
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "F22, Archive at the bottom, is done",
+        "F22 (Archive at the bottom) is done",
+        "F22: archive at the bottom",
+        "F11, Test, is done",  # a title shorter than the letters compared
+        "m59-03, photo step buttons (D5 to D7)",  # travel-companion's M59, 2026-12-22
+        "ADR 29 (the lead looks at a blocked ticket)",
+    ],
+)
+def test_a_name_the_lead_wrote_is_never_shown_twice(said):
+    html = _text_with_links(said, "", _NAMES)
+    assert re.sub(r"<[^>]+>", "", html) == said
+    assert 'class="ref' in html  # still linked, or titled for an ADR
 
 
 def test_lead_message_b_stays_text(planning, db_path, serve):
