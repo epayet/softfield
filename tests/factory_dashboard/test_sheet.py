@@ -2137,7 +2137,7 @@ def test_quoted_messages_show_local_time_and_keep_their_lines(planning, db_path,
 
 def test_a_round_at_390px_does_not_scroll_sideways(planning, db_path, serve, page):
     """F65 D8: at 390 px, a round with a quoted message holding one very long word doesn't
-    scroll sideways."""
+    scroll sideways; F449 D1: nor do the sections under it, each fold's line on one row."""
     long_word = "x" * 200
     _drawn(
         db_path,
@@ -2151,15 +2151,26 @@ def test_a_round_at_390px_does_not_scroll_sideways(planning, db_path, serve, pag
                 "text": long_word,
             },
         ],
+        in_short="Copilot's month on the Overview shows its pace as Claude's week does.",
+        changed=f"- {long_word}\n- B.",
+        how_to_test="1. Open.\n2. Look.",
+        done_check=f"- **Not yet:** {long_word}",
+        what_next="- **Factory:**\n  > An idea.",
     )
     # _drawn splits the key on "-", so the thread is "f65"
     page.set_viewport_size({"width": 390, "height": 800})
     open_page(page, serve(), "/planning/f65")
+    folds = page.locator("#review details.part > summary")
+    assert folds.count() == 3
+    for fold in folds.all():
+        assert fold.evaluate("e => e.getBoundingClientRect().height") <= 45  # one row, 44 px
+        fold.click()
     assert page.evaluate("document.documentElement.scrollWidth") <= 390
     # wrapped, not cut off
     fits = "e => e.scrollWidth <= e.clientWidth"
-    assert page.locator("#review .round").evaluate(fits)
-    assert page.locator("#review blockquote").evaluate(fits)
+    for part in (".round", "blockquote", ".in-short", ".not-done-yet"):
+        assert page.locator(f"#review {part}").evaluate(fits), part
+    assert page.locator("#review details.part[open] > .sheet").first.evaluate(fits)
 
 
 def test_round_heading_and_quotes_use_tokens(planning, db_path, serve, page):

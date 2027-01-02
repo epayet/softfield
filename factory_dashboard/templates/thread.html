@@ -144,7 +144,7 @@
        F261: a short plate with folds for the rest.
        F65 D3: when a round is written, "Round N" first.
        F449 D1: no fold around the sections; with a round they show straight under Round N.
-       F65 D8: "Needs your answer" first, so it's visible at once. #}
+       F65 D8: "Needs your answer" above In short and open, so it's visible at once. #}
     <section id="review" class="panel">
       <h2>The review</h2>
       {% if review.round_no %}
@@ -223,7 +223,7 @@
       </div>
       {% endif %}
       {% if review.round_plate %}
-      {# F65 D6, D7: where Sign off was, never inside the fold #}
+      {# F65 D6, D7: where Sign off was #}
       {% set round = review.round_plate %}
       <div class="round-plate" id="round">
         <header><b>More work approved</b>{% if round.approved_at %}<span>you approved it {{ round.approved_at | local("%d %b %H:%M") }}</span>{% endif %}</header>

@@ -1695,6 +1695,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the plan held the page's whole text, approved by the owner, so the ticket was a copy. The draft waited six days, as F335's did, but this time nothing it says had changed.
 - **Decisions affected:** none.
 
+### F449 (2027-01-02): a re-review shows its sections with no fold around them ([review](../reviews/f449-i-don-t-get-the-whole.md))
+
+- **Q1:** one developer ticket (difficulty 2, a template) by local Qwen at the first attempt (43 minutes). No checkpoint. Review round 1: the page was right; one should-fix point on a test and one nit on two comments, both fixed by the review, and an older overlap in the card's header left as a suggestion. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** the ticket named the four tests that pinned the old fold, and only those changed. Its phone-width line already had a passing test, which drew none of the sections the card uncovers, so nobody extended it.
+- **Decisions affected:** F65 D3: the rest of the review is no longer in a fold.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
