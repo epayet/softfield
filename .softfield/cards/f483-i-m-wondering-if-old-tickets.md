@@ -1,6 +1,7 @@
 # Milestone F483: An old ticket is checked against today's code by the job that builds it
 
-> **State:** ready · **Origin:** owner
+> **State:** done · **Origin:** owner
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f483-i-m-wondering-if-old-tickets-start`. Report: [`.softfield/reviews/f483-i-m-wondering-if-old-tickets.md`](../reviews/f483-i-m-wondering-if-old-tickets.md).
 > Planted by the owner on 2027-01-02.
 
 ## Notes

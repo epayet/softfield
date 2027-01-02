@@ -1,6 +1,6 @@
 # Review: F483, An old ticket is checked against today's code by the job that builds it
 
-- **Status:** reviewed in one round on 2027-01-02; waits for the owner's sign-off.
+- **Status:** done, signed off by the owner on 2027-01-02.
 
 ## Sign-off sheet
 
