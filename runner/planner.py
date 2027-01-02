@@ -1262,28 +1262,51 @@ def is_mockup_file(path: str) -> bool:
     return _MOCKUP_FILE_RE.fullmatch(path) is not None
 
 
+def mockups_listed(
+    messages: Sequence[sqlite3.Row | Mapping[str, Any]],
+) -> dict[str, dict[str, Any]]:
+    """Each mock-up a thread's lead messages (oldest first) list, by path, as last listed."""
+    found: dict[str, dict[str, Any]] = {}
+    for row in messages:
+        for proposal in json.loads(row["proposals"] or "[]") if row["author"] == "lead" else ():
+            if proposal.get("kind") == "mockup" and isinstance(proposal.get("path"), str):
+                found[proposal["path"]] = proposal
+    return found
+
+
 def with_mockups(
-    reply: Reply, drawn: Mapping[str, str], kept: Mapping[str, str] | None = None
+    reply: Reply,
+    drawn: Mapping[str, str],
+    kept: Mapping[str, str] | None = None,
+    before: Mapping[str, dict[str, Any]] | None = None,
 ) -> Reply:
     """The reply with a ``mockup`` proposal for each mock-up no proposal names as its ``path``:
     those in ``drawn`` (path to page text, the ones the job added or changed, F152) and in
-    ``kept`` (the card's on its plan branch that differ from main, F165 D2). The proposal page
-    shows a mock-up only from one, and reads only the latest list. A reply that lists nothing
-    and drew nothing stays as it is: the last list stands (f51-03)."""
+    ``kept`` (the card's on its plan branch that differ from main, F165 D2). One this job didn't
+    draw comes back as the thread listed it ``before`` (``mockups_listed``), with its key points.
+    The proposal page shows a mock-up only from one, and reads only the latest list. A reply that
+    lists nothing and drew nothing stays as it is: the last list stands (f51-03)."""
     if not drawn and not reply.proposals:
         return reply
     files = {**(kept or {}), **drawn}
     named = {proposal.get("path") for proposal in reply.proposals}
     taken = {proposal.get("id") for proposal in reply.proposals}
-    listed = []
+    listed: list[dict[str, Any]] = []
     for path in sorted(files):
         if not is_mockup_file(path) or path in named:
             continue
-        stem = path.rsplit("/", 1)[-1].removesuffix(".html")
+        folder, stem = path.removesuffix(".html").rsplit("/", 2)[-2:]
+        was = None if path in drawn else (before or {}).get(path)
+        # two cards' a.html get two ids; never a "/", which the review page's address can't hold
+        pid = was["id"] if was else f"{stem}-mockup"
+        if pid in taken:
+            pid = f"{folder}-{stem}"
+        taken.add(pid)
+        if was:
+            listed.append({**was, "id": pid})
+            continue
         found = _PAGE_TITLE_RE.search(files[path])
         title = " ".join(found[1].split()) if found else ""
-        pid = f"{stem}-mockup" if f"{stem}-mockup" not in taken else f"{path}-mockup"
-        taken.add(pid)  # two cards' a.html get two ids
         listed.append(
             {
                 "id": pid,

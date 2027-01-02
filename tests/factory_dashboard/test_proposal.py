@@ -749,24 +749,22 @@ def test_a_plan_that_clashes_with_main_says_what_to_press_instead_of_its_files(
 
 def test_an_old_path_mockup_shows_its_frame_and_serves_its_file(planning, db_path, serve, checkout):
     """A mock-up whose stored path is ``docs/milestones/f67-mockup/review.html`` but the file
-    lives at ``.softfield/cards/f67-mockup/review.html`` on the plan branch: the frame's ``src``
-    ends in the resolved path, there is no gone block, and the file is served."""
-    git(checkout, "checkout", "-q", "-b", "plan/f67")
+    lives at ``.softfield/cards/f67-mockup/review.html`` on main, its plan branch long gone: the
+    frame's ``src`` ends in the resolved path, there is no gone block, and the file is served."""
     (checkout / ".softfield/cards/f67-mockup").mkdir(parents=True, exist_ok=True)
     (checkout / ".softfield/cards/f67-mockup/review.html").write_text("<p>the desk</p>")
     git(checkout, "add", "-A")
-    git(checkout, "commit", "-q", "-m", "drafts")
-    git(checkout, "checkout", "-q", "main")
+    git(checkout, "commit", "-q", "-m", "approved")
     _old_mockup = {
-        "id": "mockup",
+        "id": "f67-mockup",
         "kind": "mockup",
         "title": "F67 mock-up",
         "path": "docs/milestones/f67-mockup/review.html",
-        "key_points": [],
+        "key_points": [{"n": 1, "title": "Try a choice", "text": "Tap it.", "flag": False}],
     }
     _write(db_path, lambda conn: _review(conn, planning, "f67", _old_mockup))
     client = serve()
-    html = _review_page(client, "/planning/f67/proposals/mockup")
+    html = _review_page(client, "/planning/f67/proposals/f67-mockup")
     frame = re.search(r'<iframe id="mockup" src="([^"?]+)[^"]*" sandbox="allow-scripts" ', html)
     assert frame and frame[1].endswith(".softfield/cards/f67-mockup/review.html")
     assert 'id="mockup"' in html

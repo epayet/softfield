@@ -539,6 +539,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
     threads = _record(s, metrics.thread_cards, s.project_id) or []
     # F177 D2: every reply starts a fresh session holding the thread's history, never resumes
     said = list(_record(s, metrics.planner_messages, found["id"]) or [])
+    before = planner.mockups_listed(said)
     # up to the lead's last reply: the owner's or the runner's after it are this message
     # or queued ones
     while said and said[-1]["author"] != "lead":
@@ -615,7 +616,7 @@ def run_planner(s: Session, row: dispatch.Queued) -> None:
             drawn, kept = _commit_drafts(s, thread, branch, row.subject, new)
     if result.ok:
         reply = _read_reply(s, job, result, milestone, row.subject)
-        reply = planner.with_mockups(reply, drawn, kept)
+        reply = planner.with_mockups(reply, drawn, kept, before)
     else:  # its message is the owner's to send again
         failed = f"the lead's job failed ({result.text.strip()[:200]}): send the message again"
         reply = planner.Reply("", note=failed)

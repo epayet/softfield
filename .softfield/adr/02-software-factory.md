@@ -1716,6 +1716,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the ticket left out the plan's "before approval", so the check also ran on messages about built cards. The prompt is shared by every planning reply: a rule added to it has to say when it applies.
 - **Decisions affected:** none.
 
+### F165 (2027-01-02): every listed mock-up shows, with its picture ([review](../reviews/f165-there-s-been-a-few-conversations.md))
+
+- **Q1:** two developer tickets (the review page, difficulty 2, and the test its checkpoint asked for) by local Qwen and one lead ticket (difficulty 3) by Sonnet, all at the first attempt. Review round 1: three should-fix points, all fixed by the review. Score 8.
+- **Q5:** see the review's numbers.
+- **Anything else:** the lead ticket reused F152's entry for a mock-up "drawn without listing it" for one that had been listed and then forgotten, so it lost its key points. Text reused for a second case has to be true of that case too.
+- **Decisions affected:** F152: a mock-up whose id is taken gets one without slashes, so its page opens.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.

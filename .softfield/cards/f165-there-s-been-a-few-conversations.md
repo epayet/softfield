@@ -43,5 +43,9 @@ Every mock-up the lead has listed for a card shows in the card's list and opens 
 ## Not here
 - f31-04-what-to-do-now (F31's set-aside "What to do now") stays set aside.
 
+## Before and after
+- `/planning/f67/proposals/f67-mockup`
+- `/planning/f54/proposals/f54-mockup`
+
 ## How to test
 Open F67's thread, then the mock-up in "Proposals from this card": the picture shows. On a card with a plan and a mock-up, comment on the plan only: the lead's next reply lists the plan, and the list still has the mock-up.

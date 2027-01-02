@@ -135,7 +135,8 @@ def test_a_mockup_a_proposal_names_is_not_listed_twice():
 def test_two_cards_mockups_of_one_name_get_two_ids():
     other = ".softfield/cards/f8-mockup/a.html"
     listed = planner.with_mockups(planner.parse_reply("All text."), {PAGE: "", other: ""})
-    assert [p["id"] for p in listed.proposals] == ["a-mockup", f"{PAGE}-mockup"]
+    # no "/": the review page's address, /proposals/<id>, can't hold one
+    assert [p["id"] for p in listed.proposals] == ["a-mockup", "f9-mockup-a"]
 
 
 @pytest.mark.parametrize(
@@ -155,6 +156,36 @@ def test_a_reply_that_lists_proposals_lists_the_branchs_other_mockups_too():
     assert [p["path"] for p in listed.proposals] == [PLAN["path"], PAGE]
     quiet = planner.parse_reply(_reply({"points": POINTS}))
     assert planner.with_mockups(quiet, {}, kept).proposals == ()
+
+
+def test_a_kept_mockup_comes_back_as_the_lead_last_listed_it(repo, fake_model, monkeypatch):
+    """F165-F1: its id, title and key points, not the runner's "drew it without listing it". A
+    newer mock-up that took its id leaves it one of its own."""
+    cards = ".softfield/cards"
+    old = f"{cards}/f7-mockup/a.html"
+    points = [{"n": 1, "title": "Two sheets", "text": "Side by side.", "flag": False}]
+    mine = {"id": "mockup", "kind": "mockup", "title": "Mine", "path": old, "key_points": points}
+    newer = {**mine, "title": "Newer", "path": f"{cards}/f7-mockup/b.html"}
+    plan = {**PLAN, "id": "plan-7", "path": f"{cards}/f7-x.md"}
+    turns = iter([[{**mine, "title": "First"}, plan], [mine, plan], [plan], [newer, plan]])
+
+    def run_claude(job, repo_, timeout, log_path, now, resume=None):
+        listed = next(turns)
+        for proposal in listed:
+            if proposal["kind"] == "mockup":
+                _write(repo_, str(proposal["path"]), "<title>The page's own title</title>")
+        block = {"points": POINTS, "proposals": listed}
+        return JobResult(ok=True, text=_reply(block), duration_s=1.0, session_id="s1")
+
+    monkeypatch.setattr(claude, "run_claude", run_claude)
+    for message in ("Draw it.", "Name it.", "Only the plan.", "One more."):
+        _plan_message(repo, "f7", message)
+        _run(repo)
+    *_, third, fourth = [
+        json.loads(str(m["proposals"])) for m in _messages(repo) if m["author"] == "lead"
+    ]
+    assert third == [plan, mine]
+    assert fourth == [newer, plan, {**mine, "id": "f7-mockup-a"}]
 
 
 def test_a_newer_list_keeps_the_cards_mockups_from_earlier_turns(repo, fake_model, monkeypatch):
