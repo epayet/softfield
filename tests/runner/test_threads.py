@@ -2,14 +2,15 @@
 settling."""
 
 import json
-from datetime import timedelta
+from datetime import timedelta, timezone
 from pathlib import Path
 from typing import Any
 
 import pytest
 
 from runner import dispatch, metrics, planner, requests, threads
-from tests.runner.conftest import git
+from tests.runner.conftest import git, write_task
+from tests.runner.test_owner import _milestone
 from tests.runner.test_planner import SEED_2, _f6, _seeded, _talked_about, _thread_row
 from tests.runner.test_requests import (
     DUPLICATE,
@@ -651,3 +652,186 @@ def test_a_thread_with_no_proposals_stays_until_the_owner_archives_it(repo):
     _ask(repo, "approve_plan", "f7", None)
     _apply(repo)
     assert _thread_row(repo, "f7")["archived"] is None
+
+
+# --- Sign off closes the card's conversation when nothing in it waits (F481 D1 to D3) ----------
+
+BEFORE = NOW - timedelta(hours=1)  # a message written before the owner pressed Sign off
+QUESTION = {"n": 1, "title": "Which?", "outcome": "question"}
+PLAN_M1 = {"id": "plan", "kind": "plan", "title": "The plan"}
+
+
+def _wrote(repo: Path, author: str = "lead", at: Any = BEFORE, **fields: Any) -> None:
+    """A message on M1's thread, with its planning item open."""
+    conn = metrics.open_db(_db(repo))
+    try:
+        conn.execute("PRAGMA foreign_keys = OFF")  # no job row: only that one is named is read
+        project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+        found = metrics.planner_thread(conn, project, "m1", BEFORE.isoformat())
+        metrics.add_planner_message(conn, found["id"], author, at.isoformat(), "Words.", **fields)
+        metrics.upsert_owner_item(
+            conn, project, planner.PLANNING, "m1", text="answers", created=BEFORE.isoformat()
+        )
+    finally:
+        conn.close()
+
+
+def _signed_off(repo: Path) -> list[str]:
+    asked = _ask(repo, "signoff", "m1")
+    lines = _apply(repo)
+    assert _request(repo, asked) == (NOW.isoformat(), "signed off m1")
+    return lines
+
+
+def _open(repo: Path) -> bool:
+    """Whether M1's thread is still on the desk, its item with it."""
+    row = _thread_row(repo, "m1")
+    assert (row["archived"] is None) == bool(row["items"])
+    return row["archived"] is None
+
+
+@pytest.mark.parametrize("last", ["reply", "note", "settled proposal"])
+def test_a_signoff_archives_a_conversation_with_nothing_waiting(repo, last):
+    _milestone(repo)
+    if last == "reply":
+        _wrote(repo, points=[{"n": 1, "title": "Done.", "outcome": "info"}], job_id=7)
+    elif last == "note":
+        _wrote(repo, points=[], job_id=7)
+        _wrote(repo)
+    else:
+        _wrote(repo, points=[], proposals=[PLAN_M1], job_id=7, at=BEFORE)
+        conn = metrics.open_db(_db(repo))
+        try:
+            project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+            done = metrics.add_request(conn, project, "reject", "m1/plan", None, NOW.isoformat())
+            metrics.finish_request(conn, done, NOW.isoformat(), "rejected plan")
+        finally:
+            conn.close()
+        _wrote(repo, points=[], job_id=8)
+    said = _thread(repo, "m1")
+    assert _signed_off(repo) == ["signoff m1: signed off m1"]
+    assert not _open(repo)
+    assert _why(repo, "m1") == "signed off"
+    assert _thread(repo, "m1") == said  # no line added
+
+
+@pytest.mark.parametrize(
+    "waits",
+    [
+        "owner's message",
+        "runner's message",
+        "queued job",
+        "question",
+        "question with options",
+        "open proposal",
+        "sent back proposal",
+        "reply after the press",
+        "broken reply",
+    ],
+)
+def test_a_signoff_leaves_a_conversation_that_waits_for_the_owner(repo, waits):
+    _milestone(repo)
+    if waits == "owner's message":
+        _wrote(repo, "owner")
+    elif waits == "runner's message":
+        _wrote(repo, planner.RUNNER)
+    elif waits == "queued job":
+        _wrote(repo, points=[], job_id=7)
+        conn = metrics.open_db(_db(repo))
+        try:
+            project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+            at = BEFORE.isoformat()
+            metrics.queue_job(conn, project, planner.PLANNER, "m1#3", "your message", at)
+        finally:
+            conn.close()
+    elif waits == "question":
+        _wrote(repo, points=[QUESTION], job_id=7)
+    elif waits == "question with options":
+        _wrote(repo, points=[{**QUESTION, "options": ["a", "b"], "pick": "a"}], job_id=7)
+    elif waits in ("open proposal", "sent back proposal"):
+        _wrote(repo, points=[], proposals=[PLAN_M1], job_id=7)
+        if waits == "sent back proposal":
+            conn = metrics.open_db(_db(repo))
+            try:
+                project = metrics.upsert_project(conn, repo.name, repo=str(repo))
+                sent = metrics.add_request(
+                    conn, project, "send_back", "m1/plan", _message("No."), NOW.isoformat()
+                )
+                metrics.finish_request(conn, sent, NOW.isoformat(), "queued for the lead")
+            finally:
+                conn.close()
+        _wrote(repo, points=[], proposals=[], job_id=8)
+    elif waits == "reply after the press":
+        _wrote(repo, points=[], job_id=7, at=NOW + timedelta(seconds=1))
+    else:
+        _wrote(repo, job_id=7)
+    assert _signed_off(repo) == ["signoff m1: signed off m1"]
+    assert _open(repo)
+
+
+def test_a_signoff_compares_the_press_and_the_reply_as_times(repo):
+    """The same moment written in another zone sorts later as text, and isn't later."""
+    _milestone(repo)
+    _wrote(repo, points=[], job_id=7, at=BEFORE.astimezone(timezone(timedelta(hours=5))))
+    _signed_off(repo)
+    assert not _open(repo)
+
+
+def test_a_signoff_with_no_conversation_makes_none(repo):
+    _milestone(repo)
+    assert _signed_off(repo) == ["signoff m1: signed off m1"]
+    conn = metrics.open_db(_db(repo))
+    try:
+        project = metrics.find_project(conn, repo.name)
+        assert project is not None
+        assert metrics.find_thread(conn, project, "m1") is None
+    finally:
+        conn.close()
+
+
+def test_a_signoff_leaves_an_archived_conversation_its_reason_and_time(repo):
+    _milestone(repo)
+    _wrote(repo, points=[], job_id=7)
+    _ask(repo, "archive", "m1", "on")
+    _apply(repo, at=BEFORE)
+    _signed_off(repo)
+    row = _thread_row(repo, "m1")
+    assert (row["archived"], row["archived_why"]) == (BEFORE.isoformat(), "by you")
+
+
+def test_a_refused_signoff_leaves_the_conversation_open(repo):
+    _milestone(repo)
+    write_task(repo / ".softfield" / "tasks" / "escalated", "m1-02-photos")
+    git(repo, "add", "-A")
+    git(repo, "commit", "-q", "-m", "escalated")
+    _wrote(repo, points=[], job_id=7)
+    asked = _ask(repo, "signoff", "m1")
+    _apply(repo)
+    assert str(_request(repo, asked)[1]).startswith("work is left")
+    assert _open(repo)
+
+
+def test_a_failure_closing_the_conversation_never_fails_the_signoff(repo, monkeypatch):
+    _milestone(repo)
+    _wrote(repo, points=[], job_id=7)
+
+    def broken(*args: Any) -> None:
+        raise ValueError("boom")
+
+    monkeypatch.setattr(threads, "_latest", broken)
+    assert _signed_off(repo) == [
+        "signoff m1: signed off m1",
+        "signoff m1: the conversation stayed open (ValueError: boom)",
+    ]
+    assert _open(repo)
+
+
+def test_a_message_after_the_signoff_opens_the_conversation_again(repo):
+    _milestone(repo)
+    _wrote(repo, points=[], job_id=7)
+    _signed_off(repo)
+    assert not _open(repo)
+    _say(repo, "m1", "One more thing.")
+    _apply(repo)
+    row = _thread_row(repo, "m1")
+    assert (row["archived"], row["archived_why"]) == (None, None)

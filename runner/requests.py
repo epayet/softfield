@@ -61,6 +61,7 @@ from runner.threads import (
     QUEUED_FOR_THE_LEAD,
     Copies,
     _archive,
+    _close_at_signoff,
     _close_if_settled,
     _latest,
     _plan_message,
@@ -113,6 +114,7 @@ SKIP = runs.SKIP
 # (`loop.project_round`), so `apply_requests` leaves it open
 RUN_NOW = runs.RUN_NOW
 REPLACED = "replaced by a later order"
+_SIGNED_OFF = "signed off "  # a worked sign-off's result, before the card's key
 # f6-18's ``priority`` request, gone with the number (ADR 45): one still waiting is refused
 _RETIRED_PRIORITY = "priority"
 NO_PRIORITY = "there is no priority any more: the board orders the work, so move it on the board"
@@ -519,7 +521,7 @@ def _apply(
         if kind == SIGNOFF:
             key = milestone_arg(repo, subject)
             owner.signoff(repo, key, now.astimezone().date(), db=db)
-            return f"signed off {key}"
+            return f"{_SIGNED_OFF}{key}"
         if kind == SET_ASIDE and value == ROUND:
             return _drop_round(repo, conn, project_id, state, now, subject)
         if kind in (QUEUE, SET_ASIDE):
@@ -1007,6 +1009,14 @@ def apply_requests(
                 lines.append(f"{_what(row)}: {result}")
                 if (thread := _settles(row, result)) is not None:
                     _close_if_settled(repo, conn, project, now, thread, result, row["value"])
+                if row["kind"] == SIGNOFF and result.startswith(_SIGNED_OFF):
+                    try:
+                        thread = planner.thread_key(result.removeprefix(_SIGNED_OFF))
+                        pressed = datetime.fromisoformat(row["created"])
+                        _close_at_signoff(repo, conn, project, now, thread, pressed)
+                    except Exception as exc:  # the sign-off stands whatever happens (F481 D3)
+                        why = f"{type(exc).__name__}: {exc}"
+                        lines.append(f"{_what(row)}: the conversation stayed open ({why})")
         return lines
     finally:
         conn.close()

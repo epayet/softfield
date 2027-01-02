@@ -28,6 +28,7 @@ _APPROVED_BY = {
 _SWITCHED = ("on", "off")
 QUEUED_FOR_THE_LEAD = "queued for the lead"
 BY_YOU = "by you"  # the owner's own Archive; F31 D1's is planner.APPROVED
+SIGNED_OFF = "signed off"  # the card's Sign off closed it (F481 D2)
 
 
 def _kept_card(repo: Path, thread: str) -> str | None:
@@ -374,6 +375,45 @@ def _close_if_settled(
         )
     metrics.add_planner_message(conn, found["id"], "lead", at, line)
     metrics.set_thread_archived(conn, found["id"], at, why)
+    _resolve_items(conn, project_id, now, [thread])
+
+
+def _close_at_signoff(
+    repo: Path,
+    conn: sqlite3.Connection,
+    project_id: int,
+    now: datetime,
+    thread: str,
+    pressed: datetime,
+) -> None:
+    """F481 D1, D2: once the owner's Sign off, pressed at ``pressed``, is applied, the card's
+    thread is archived as signed off and its item resolved, with no line added, unless
+    something in it waits for them: the last message isn't the lead's, was written after the
+    press, or is a job's reply that couldn't be read; it asks a question; a ``planner`` job
+    about the thread is queued; or a proposal of the latest set isn't settled."""
+    found = metrics.find_thread(conn, project_id, thread)
+    if found is None or found["archived"] is not None:
+        return
+    said = metrics.planner_messages(conn, found["id"])
+    if not said or said[-1]["author"] != "lead":
+        return
+    last = said[-1]
+    unread = last["job_id"] is not None and last["points"] is None
+    if unread or datetime.fromisoformat(last["at"]) > pressed:
+        return
+    points = json.loads(last["points"] or "[]")
+    if any(isinstance(p, dict) and p.get("outcome") == "question" for p in points):
+        return
+    if any(
+        job["kind"] == planner.PLANNER and str(job["subject"]).rpartition("#")[0] == thread
+        for job in metrics.open_jobs(conn, project_id)
+    ):
+        return
+    listed, asked = _latest(conn, project_id, found["id"])
+    known = planner.cards(repo)
+    if not all(_settled(p, thread, asked, known) for p in listed):
+        return
+    metrics.set_thread_archived(conn, found["id"], now.isoformat(), SIGNED_OFF)
     _resolve_items(conn, project_id, now, [thread])
 
 

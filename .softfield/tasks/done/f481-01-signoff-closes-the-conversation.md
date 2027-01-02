@@ -33,3 +33,10 @@ Read `.softfield/cards/f481-signing-a-card-off-also-closes.md`: D1 to D4 are wha
 - a message sent after the sign-off opens the conversation again
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
