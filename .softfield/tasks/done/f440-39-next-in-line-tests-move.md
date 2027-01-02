@@ -36,3 +36,10 @@ A move only, as ADR 55 item 6 asks (`.softfield/adr/55-a-file-at-its-size-limit-
 - imports nothing uses any more are gone from it
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```
