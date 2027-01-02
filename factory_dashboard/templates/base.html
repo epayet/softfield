@@ -18,13 +18,6 @@
         // A choice made with the button since this page loaded wins over the system (f69 review).
         try { if (localStorage.getItem("theme")) return; } catch(err) {}
         document.documentElement.setAttribute("data-theme", e.matches ? "light" : "dark");
-        var btn = document.getElementById("theme-btn");
-        if (btn) {
-          var t = document.documentElement.getAttribute("data-theme");
-          var night = t !== "light";
-          btn.setAttribute("aria-checked", String(night));
-          btn.title = night ? "Switch to the light theme" : "Switch to the night theme";
-        }
         document.dispatchEvent(new Event("themechange"));
       });
     }
@@ -170,8 +163,8 @@
       document.documentElement.setAttribute("data-theme", next);
       try { localStorage.setItem("theme", next); } catch(e) {}
       document.dispatchEvent(new Event("themechange"));
-      update();
     });
+    document.addEventListener("themechange", update);
     update();
   });
   // The top bar's Pause or Resume (f6-16) shows what was asked at once, on its way, and goes

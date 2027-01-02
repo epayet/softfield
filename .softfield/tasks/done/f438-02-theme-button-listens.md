@@ -29,3 +29,12 @@ The tests are already in `tests/factory_dashboard/test_base.py`; two of them are
 - existing tests keep their assertions
 - the listed `tests:` pass, before and after the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 418
+gate_failures: []
+tokens: 167405
+```
