@@ -1,6 +1,7 @@
 # Milestone F231: Triage the set-aside bugs, and a Remove button for the ones not worth a run
 
-> **State:** ready · **Area:** factory
+> **State:** done · **Area:** factory
+> **Status: done.** Signed off by the owner on 2027-01-02. Base: git tag `f231-there-are-many-bugs-in-the-start`. Report: [`.softfield/reviews/f231-there-are-many-bugs-in-the.md`](../reviews/f231-there-are-many-bugs-in-the.md).
 > Planted by the owner on 2026-11-06.
 
 ## Notes
