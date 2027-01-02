@@ -1,4 +1,4 @@
-# Milestone F487: There's a lot of small cleanups maybe we bump the cleanup…
+# Milestone F487: Clean-up cards gather five lines instead of three
 
 > **State:** idea · **Origin:** owner
 > Planted by the owner on 2027-01-02.
