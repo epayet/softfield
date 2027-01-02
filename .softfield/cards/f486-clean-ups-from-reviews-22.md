@@ -1,0 +1,7 @@
+# Milestone F486: Clean-ups from reviews
+
+> **State:** idea · **Origin:** review · **From:** F165 · **Edited:** no
+> Planted by the owner on 2027-01-02.
+
+## Notes
+- Simpler: `proposal_review` in `factory_dashboard/proposal.py` sorts the key points twice and throws the first result away, and the helpers that read a mock-up's path sit in `factory_dashboard/planning.py` though only this page uses them; drop the first sort and move the helpers, about 3 lines less. From F165's review.
