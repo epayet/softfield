@@ -88,10 +88,7 @@ def _replies(
     for card in cards:
         held = _held(conn, project_id, now, card)
         place = places.get(card) if held is None else None
-        if place is not None:
-            reply = place.words
-        else:  # pending, so never None
-            reply = _next_reply(conn, project, jobs, True, held, writing) or ""
+        reply = place.words if place is not None else _next_reply(jobs, True, held, writing) or ""
         found[card] = (place, held is not None, reply)
     return found
 

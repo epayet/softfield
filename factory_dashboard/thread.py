@@ -252,9 +252,7 @@ def thread_page(
     held = _held(conn, project_id, now, thread)
     place = places.get(thread) if pending and held is None else None
     next_reply = (
-        place.words
-        if place is not None
-        else _next_reply(conn, project, jobs, pending, held, _writing(places))
+        place.words if place is not None else _next_reply(jobs, pending, held, _writing(places))
     )
     # D2: the since-the-review plate is shown when the card has a review that isn't signed off
     since: SinceReview | None = None

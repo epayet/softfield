@@ -280,10 +280,10 @@ def test_the_desk_page_lays_out_at_phone_and_display_sizes(page, planning, db_pa
 
 def test_the_planning_template_keeps_only_a_groups_colour_inline():
     """f81-04: every other style= moved into dashboard.css; the two meters' fills and marks
-    are in the shared macro."""
+    are in the shared macro; the writing bar is gone."""
     template = (STATIC.parent / "templates" / "planning.html").read_text(encoding="utf-8")
     styles = re.findall(r'style="([^"]*)"', template)
-    assert len(styles) == 2  # a group's colour, the writing bar
+    assert len(styles) == 1  # a group's colour
     assert [s for s in styles if not re.match(r"(width|left): |--c: ", s)] == []
 
 

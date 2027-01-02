@@ -116,23 +116,18 @@ def factory_now(conn: sqlite3.Connection, project: str, now: datetime) -> dict[s
     thread = _writing(places)
     writing: dict[str, object] | None = None
     if thread is not None and project_id is not None:
-        line = [p for p in places.values() if p.place > 0]
-        ends = [p.done for p in line if p.done is not None]
         writing = {
             "thread": thread,
             "title": _thread_title(thread, _card_titles(conn, project_id)),
             "elapsed": places[thread].elapsed,
-            "count": len(line),
-            "all": max(ends) if line and len(ends) == len(line) else None,
+            "count": len([p for p in places.values() if p.place > 0]),
         }
     paused = metrics.open_pause(conn)  # the whole factory's, as the top bar says (2026-11-18)
     return {
         "paused": None if paused is None else f"{local(paused):%H:%M}",
         "running": working[0] if working else None,
         "writing": writing,
-        "next_reply": _next_reply(
-            conn, project, jobs, pending, _held(conn, project_id, now), thread
-        ),
+        "next_reply": _next_reply(jobs, pending, _held(conn, project_id, now), thread),
     }
 
 

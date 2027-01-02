@@ -475,7 +475,7 @@ def test_an_owner_line_still_waiting_is_dashed(page, planning, db_path, serve):
     plate = _plate(_thread(url, "m4"))
     [waiting] = re.findall(r"<li data-waiting>.*?</li>", plate, re.S)
     # the waiting line carries the conversation's next_reply words; the other line none
-    words = "after f1-04-live, any minute now"
+    words = "after f1-04-live"
     assert f"Next for the lead · {words}" in _text(_thread(url, "m4"))
     assert _text(waiting).split(" ", 1)[1] == f"You wrote “Still there?” {words}"
     assert _plate_lines(plate) == [

@@ -46,9 +46,7 @@ def test_a_pending_message_says_when_the_reply_comes(planning, db_path, serve):
         ),
     )
     client = serve()
-    assert "Your next reply: after f1-04-live, any minute now." in _tile(
-        _page(client), "factory-now"
-    )
+    assert "Your next reply: after f1-04-live." in _tile(_page(client), "factory-now")
 
     def planner_job(conn) -> None:
         run = conn.execute("SELECT id FROM runs WHERE run_dir = '20261002-113500'").fetchone()

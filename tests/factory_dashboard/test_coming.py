@@ -379,7 +379,7 @@ def test_a_thread_with_open_planner_row_shows_in_answers_wanted(planning, db_pat
     html = _page(client)
     assert '<section id="desk-coming"' not in html
     assert _dashed(html, "/planning/f6") == 1
-    assert "next, after f1-04-live · any minute now" in _text(_answers(html))
+    assert "next, after f1-04-live" in _text(_answers(html))
 
 
 def test_a_starred_threads_reply_is_first_in_the_line_the_desk_shows(planning, db_path, serve):
@@ -396,12 +396,12 @@ def test_a_starred_threads_reply_is_first_in_the_line_the_desk_shows(planning, d
 
     _write(db_path, star(_at(timedelta(minutes=1))))
     assert sorted(_boxes(_page(client))) == [
-        ("f84", "f84 2nd in line · about 6 min", False),
-        ("f85", "f85 3rd in line · about 12 min", False),
-        ("f86", "★ Starred f86 next, after f1-04-live · any minute now", False),
+        ("f84", "f84 2nd in line", False),
+        ("f85", "f85 3rd in line", False),
+        ("f86", "★ Starred f86 next, after f1-04-live", False),
     ]
     _write(db_path, star(None))
-    assert [text for _, text, _ in _boxes(_page(client))][2] == "f86 3rd in line · about 12 min"
+    assert [text for _, text, _ in _boxes(_page(client))][2] == "f86 3rd in line"
 
 
 @pytest.mark.parametrize(
@@ -2066,16 +2066,13 @@ def _boxes(html: str) -> list[tuple[str, str, bool]]:
 
 def test_coming_puts_the_reply_being_written_first_and_the_others_in_line(planning, db_path, serve):
     """F84 D3, D4: only f84's box, whose row the running planner job started, says "writing";
-    f85 and f86 say their place and about when, from the 6 min a reply takes (4 min left)."""
+    f85 and f86 say their place in line, with no guessed time."""
     client = _line(serve, db_path, planning)
-    writing = (
-        "Writing now f84 the lead is writing this reply · 2 min in, about 4 min left"
-        " 2 min of about 6 min (a reply's usual length)"
-    )
+    writing = "Writing now f84 the lead is writing this reply · 2 min in"
     assert _boxes(_page(client)) == [
         ("f84", writing, True),
-        ("f85", "f85 next, after F84's reply · about 4 min", False),
-        ("f86", "f86 3rd in line · about 10 min", False),
+        ("f85", "f85 next, after F84's reply", False),
+        ("f86", "f86 3rd in line", False),
     ]
 
 
@@ -2086,7 +2083,7 @@ def test_a_row_not_started_never_says_writing(planning, db_path, serve):
     boxes = _boxes(_page(client))
     assert [b[0] for b in boxes] == ["f84", "f85", "f86"]
     assert not any(writing or "writing" in text for _, text, writing in boxes)
-    assert boxes[0][1] == "f84 next, after the lead's reply · about 4 min"
+    assert boxes[0][1] == "f84 next, after the lead's reply"
     for thread in ("f84", "f85", "f86"):
         assert "writing" not in _text(_thread(client, thread))
 
@@ -2099,23 +2096,22 @@ def test_a_look_at_a_blocked_ticket_says_so(planning, db_path, serve):
 
 
 def test_with_a_ticket_job_running_the_first_reply_comes_after_it(planning, db_path, serve):
-    """No planner job: the first thread waits for f1-04-live (past its typical: any minute),
-    the next one a reply's 6 min more."""
+    """No planner job: the first thread waits for f1-04-live, the next ones follow in order."""
     client = _line(serve, db_path, planning, writing=False)
     assert _boxes(_page(client)) == [
-        ("f84", "f84 next, after f1-04-live · any minute now", False),
-        ("f85", "f85 2nd in line · about 6 min", False),
-        ("f86", "f86 3rd in line · about 12 min", False),
+        ("f84", "f84 next, after f1-04-live", False),
+        ("f85", "f85 2nd in line", False),
+        ("f86", "f86 3rd in line", False),
     ]
 
 
 def test_each_thread_page_says_its_place_or_that_it_is_being_written(planning, db_path, serve):
     client = _line(serve, db_path, planning)
     f86 = _thread(client, "f86")
-    assert "Next for the lead · 3rd in line · about 10 min" in _text(f86)
+    assert "Next for the lead · 3rd in line" in _text(f86)
     assert '<p id="waiting" class="writing"' not in f86
     f84 = _thread(client, "f84")
-    writing = "Next for the lead · the lead is writing this reply · 2 min in, about 4 min left"
+    writing = "Next for the lead · the lead is writing this reply · 2 min in"
     assert writing in _text(f84)
     assert '<p id="waiting" class="writing"' in f84
     # the words in Opus's ink, darkened in the light theme to read on a pale bay (f81-05: the
@@ -2125,14 +2121,28 @@ def test_each_thread_page_says_its_place_or_that_it_is_being_written(planning, d
 
 
 def test_the_tile_names_the_reply_being_written_and_the_line_after_it(planning, db_path, serve):
-    """F84 D6: the ticket job stays above; f86's reply is written in about 10 + 6 min."""
+    """F84 D6: the ticket job stays above; the line after the reply has no time for all."""
     html = _page(_line(serve, db_path, planning))
     tile = _tile(html, "factory-now")
     assert "Running f1-04-live" in tile
     assert "Writing now: F84, f84 · 2 min in" in tile
-    assert "Then 2 replies in line, about 16 min for all." in tile
+    assert "Then 2 replies in line." in tile
     assert "Your next reply" not in tile
     assert '<a class="key" href="/planning/f84">F84</a>' in html
+
+
+def test_no_guessing_phrases_with_earlier_replies_and_one_being_written(planning, db_path, serve):
+    """F480 D1: with earlier replies to average and one being written, neither /planning's tile
+    and desk nor the conversation says "about N min", "any minute now" or "left", and the desk
+    row being written has no bar."""
+    client = _line(serve, db_path, planning)
+    html = _page(client)
+    [waiting] = re.findall(r'<p id="waiting"[^>]*>(.*?)</p>', _thread(client, "f84"), re.S)
+    tile = _tile(html, "factory-now")
+    for words in (tile, _text(_groups(html)["answers"]), _text(waiting)):
+        assert not re.search(r"about \d|any minute now|\bleft\b", words), words
+    assert "writing-bar" not in html
+    assert "usual length" not in html
 
 
 def test_a_held_reply_and_a_message_with_no_row_read_as_today(planning, db_path, serve):
@@ -2152,8 +2162,8 @@ def test_a_held_reply_and_a_message_with_no_row_read_as_today(planning, db_path,
     _write(db_path, hold_and_ask)
     held = f"waits for Claude's 5-hour limit, until {until.astimezone():%a %H:%M}"
     assert [b[:2] for b in _boxes(_page(client))][1:] == [
-        ("f86", "f86 next, after F84's reply · about 4 min"),
-        ("f87", "f87 waiting for the lead · after F84's reply, ~4 min"),
+        ("f86", "f86 next, after F84's reply"),
+        ("f87", "f87 waiting for the lead · after F84's reply"),
         ("f85", f"f85 waiting for the lead · {held}"),
     ]
 

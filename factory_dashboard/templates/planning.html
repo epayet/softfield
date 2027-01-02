@@ -19,7 +19,7 @@
     {# F84 D6: the reply being written, linked to its thread, and the replies after it #}
     {% set w = factory.writing %}
     <p class="writing-now">Writing now: <a class="key" href="/planning/{{ w.thread }}">{{ w.thread | upper }}</a>, {{ w.title }} · {{ w.elapsed | ago }} in</p>
-    <p class="tile-reply">{% if w.count %}Then {{ w.count }} {{ "reply" if w.count == 1 else "replies" }} in line{% if w.all is not none %}, about {{ w.all | ago }} for all{% endif %}.{% endif %}</p>
+    <p class="tile-reply">{% if w.count %}Then {{ w.count }} {{ "reply" if w.count == 1 else "replies" }} in line.{% endif %}</p>
     {% elif factory.next_reply %}
     <p class="tile-reply">Your next reply: {{ factory.next_reply }}.</p>
     {% else %}
@@ -191,10 +191,6 @@
         <span class="desk-title">{{ item.title }}</span>
         {% if item.since %}<span class="desk-since"><b>Since the review</b> <span><span class="who">the lead replied</span> {{ item.since }}</span></span>{% endif %}
         {% if item.words %}<span class="desk-words">{{ item.words }}</span>{% endif %}
-        {% if writing and item.place.typical %}
-        <span class="writing-bar" title="time spent against a typical reply"><span style="width: {{ [100, (item.place.elapsed / item.place.typical * 100) | int] | min }}%"></span></span>
-        <span class="writing-elapsed">{{ item.place.elapsed | ago }} of about {{ item.place.typical | ago }} (a reply's usual length)</span>
-        {% endif %}
       </a>
       {% for b in item.blocked %}
       <a href="{{ b.link }}{{ q }}" class="blocked-line{% if b.on_its_way %} on-its-way{% endif %}"><b>Blocked ticket</b><span>{{ b.title }} · {{ b.words }}</span></a>

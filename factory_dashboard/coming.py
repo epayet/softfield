@@ -57,8 +57,6 @@ from runner.tasks import short_key
 REPLIES = (PLANNER, SETUP)
 
 GENERAL = "general"
-_TYPICAL = 20  # finished jobs of the running one's role and agent that make its typical length
-_MINUTE = timedelta(minutes=1)
 _LOOKING = "a ticket blocked on"  # the reason of a planner row that looks at a blocked ticket
 _MAX_REQUEST_ID = 12
 
@@ -73,9 +71,7 @@ class Place:
 
     place: int
     words: str
-    done: timedelta | None  # about when its reply is written; None without a typical length
     elapsed: timedelta | None = None  # being written: for how long
-    typical: timedelta | None = None  # being written: a reply's usual length
 
 
 class Part(NamedTuple):
@@ -570,22 +566,6 @@ def reviewed_at(conn: sqlite3.Connection, project: str, key: str) -> str | None:
 # --- the tiles ----------------------------------------------------------------------------
 
 
-def _typical(
-    conn: sqlite3.Connection, project: str, role: str, agent: str | None = None
-) -> timedelta | None:
-    """How long the last finished jobs of a role and agent (any agent: None) took, on average."""
-    rows = conn.execute(
-        "SELECT j.started, j.ended FROM jobs j JOIN runs r ON r.id = j.run_id"
-        " JOIN projects p ON p.id = r.project_id"
-        " WHERE p.name = ? AND j.role = ? AND (? IS NULL OR j.agent = ?)"
-        " AND j.outcome != 'running'"
-        " AND j.started IS NOT NULL AND j.ended IS NOT NULL ORDER BY j.id DESC LIMIT ?",
-        (project, role, agent, agent, _TYPICAL),
-    ).fetchall()
-    spans = [_when(r["ended"]) - _when(r["started"]) for r in rows]
-    return sum(spans, timedelta()) / len(spans) if spans else None
-
-
 def _what(job: Running) -> str:
     if job.ticket:
         return job.ticket
@@ -644,8 +624,6 @@ def _waits_for_setup(conn: sqlite3.Connection, project_id: int, thread: str) -> 
 
 
 def _next_reply(
-    conn: sqlite3.Connection,
-    project: str,
     jobs: list[Running],
     pending: bool,
     held: str | None = None,
@@ -662,13 +640,7 @@ def _next_reply(
         return "at the factory's next pick"
     job = _ahead(jobs)
     what = _what_ahead(job, writing)
-    typical = _typical(conn, project, job.role, job.agent)
-    if typical is None:
-        return f"after {what}"
-    left = typical - job.elapsed
-    if left < _MINUTE:
-        return f"after {what}, any minute now"
-    return f"after {what}, ~{ago(left)}"
+    return f"after {what}"
 
 
 def _ahead(jobs: list[Running]) -> Running:
@@ -692,10 +664,6 @@ def _what_ahead(job: Running, thread: str | None) -> str:
 def _ordinal(n: int) -> str:
     suffix = "th" if 10 <= n % 100 <= 20 else {1: "st", 2: "nd", 3: "rd"}.get(n % 10, "th")
     return f"{n}{suffix}"
-
-
-def _about(left: timedelta) -> str:
-    return "any minute now" if left < _MINUTE else f"about {ago(left)}"
 
 
 def _writing(places: Mapping[str, Place]) -> str | None:
@@ -780,8 +748,6 @@ def reply_line(
     live = {j.job: j for j in jobs}
     ahead = _ahead(jobs)
     what = _what_ahead(ahead, None)
-    typical = _typical(conn, project, ahead.role, ahead.agent)
-    left = None if typical is None else max(typical - ahead.elapsed, timedelta(0))
     found: dict[str, Place] = {}
     for r in rows:
         job = live.get(r["started_job"])
@@ -791,14 +757,9 @@ def reply_line(
         looking = str(r["reason"] or "").startswith(_LOOKING)
         doing = "looking at the blocked ticket" if looking else "writing this reply"
         words = f"the lead is {doing} · {ago(job.elapsed)} in"
-        mine = left if job is ahead else None
-        if mine is not None:
-            words += ", any minute now" if mine < _MINUTE else f", about {ago(mine)} left"
-        found[thread] = Place(0, words, mine, job.elapsed, typical if job is ahead else None)
+        found[thread] = Place(0, words, job.elapsed)
         if job is ahead:
             what = _reply_of(thread)
-    # a reply after the one ahead takes a planner reply's usual length, on the lead's agent
-    reply = _typical(conn, project, PLANNER, ahead.agent if ahead.role == PLANNER else None)
     queued = [dispatch.Queued.from_row(r) for r in rows if r["started_job"] not in live]
     writing = int(_writing(found) is not None)  # the reply being written is first in line
     n = 0
@@ -808,12 +769,7 @@ def reply_line(
         if line.waits is not None or thread in found:
             continue
         n += 1
-        starts = left if n == 1 else None
-        if left is not None and reply is not None:
-            starts = left + (n - 1) * reply
-        when = "" if starts is None else f" · {_about(starts)}"
         rank = n + writing
-        words = f"next, after {what}{when}" if n == 1 else f"{_ordinal(rank)} in line{when}"
-        done = None if starts is None or reply is None else starts + reply
-        found[thread] = Place(rank, words, done)
+        words = f"next, after {what}" if n == 1 else f"{_ordinal(rank)} in line"
+        found[thread] = Place(rank, words)
     return found

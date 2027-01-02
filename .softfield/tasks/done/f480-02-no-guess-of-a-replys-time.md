@@ -38,3 +38,12 @@ Read D1 and D2 in `.softfield/cards/f480-the-planning-timing-slider-when-lead.md
 - a new test: with earlier replies to average and one being written, neither `/planning`'s tile and desk nor the conversation says "about N min", "any minute now" or "left"
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 3
+duration_s: 990
+gate_failures: ['all-tests']
+tokens: 10518
+```
