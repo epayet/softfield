@@ -27,3 +27,12 @@ The picture to build: `.softfield/cards/f231-mockup/remove-a-set-aside-ticket.ht
 - a ready, blocked or done ticket's page has no Remove
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+attempts: 1
+duration_s: 3705
+gate_failures: []
+tokens: 3733907
+```

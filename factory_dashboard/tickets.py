@@ -20,7 +20,7 @@ from factory_dashboard.board import WORDS, placed_card
 from factory_dashboard.queries import board_places, card_filter, place, place_key
 from factory_dashboard.web import Db, Now, Project
 from runner import metrics
-from runner.requests import APPROVE_PLAN, QUEUE, SET_ASIDE
+from runner.requests import APPROVE_PLAN, DROP_TICKET, QUEUE, SET_ASIDE
 from runner.tasks import BUGS, short_key
 
 router = APIRouter()
@@ -515,6 +515,12 @@ def tickets_page(
     )
 
 
+def _short_ticket(ticket_id: str) -> str:
+    """The ticket's first two parts, as the Remove fold asks once more: ``f1-99`` for
+    ``f1-99-later``, ``bug-12`` for ``bug-12-clear-out-…``."""
+    return "-".join(ticket_id.split("-")[:2])
+
+
 def _card_key(detail: TicketDetail) -> str | None:
     """The short key of the ticket's card (``f21``); a bug ticket has no card."""
     if not detail.milestone or detail.milestone == BUGS:
@@ -585,12 +591,13 @@ def ticket_page(
     # Set-aside info: only for tickets with state "later"
     is_later = detail.state == "later"
     on_its_way = False
+    removing = False
     if is_later and ticket_row:
         project_id = metrics.find_project(conn, project)
-        on_its_way = project_id is not None and any(
-            r["kind"] == QUEUE and r["subject"] == ticket_id
-            for r in metrics.open_requests(conn, project_id)
-        )
+        if project_id is not None:
+            opens = metrics.open_requests(conn, project_id)
+            on_its_way = any(r["kind"] == QUEUE and r["subject"] == ticket_id for r in opens)
+            removing = any(r["kind"] == DROP_TICKET and r["subject"] == ticket_id for r in opens)
 
     # A blocked ticket's panel (f170-04): the desk's facts, and its answer on its way
     blocked: BlockedFacts | None = None
@@ -621,6 +628,8 @@ def ticket_page(
             "agent_work": agent_work,
             "is_later": is_later,
             "on_its_way": on_its_way,
+            "removing": removing,
+            "short_ticket": _short_ticket(ticket_id),
             "in_line": in_line(conn, project, now, detail),
             "parsed": parsed,
             "blocked": blocked,

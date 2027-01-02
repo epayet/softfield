@@ -733,7 +733,7 @@ def test_a_later_ticket_page_shows_set_aside_panel(later_client):
     """D2: a ticket in state `later` starts with a Set aside panel and a Queue it button."""
     html = later_client.get("/tickets/f1-99-later").text
     assert re.search(r'<section[^>]*\bid="aside"', html, re.S)
-    assert "This ticket won't run until you queue it." in html
+    assert "This ticket won't run until you queue it, or you remove it." in html
     assert re.search(r'<button[^>]*class="[^"]*go[^"]*"[^>]*>Queue it</button>', html, re.S)
 
 
@@ -1612,3 +1612,102 @@ def test_a_bug_row_says_bug_in_the_card_column(db_path, tickets_client, kind, sh
 
     html = tickets_client.get("/tickets").text
     assert list_cells(html, "bug-99-test") == ("bug", shown)
+
+
+# --- F231 D3: Remove beside Queue it on a set-aside ticket's page -------------
+
+
+def _posted(button: str) -> dict[str, str]:
+    """The request a button posts, its ``hx-vals`` parsed as JSON."""
+    vals = re.search(r'hx-vals=[\'"]\{([^}]*)\}[\'"]', button, re.S)
+    assert vals, "no hx-vals on the button"
+    posted: dict[str, str] = json.loads("{" + vals.group(1) + "}")
+    return posted
+
+
+def test_a_set_aside_ticket_page_has_remove_beside_queue_it(later_client):
+    """F231 D3: Remove sits beside Queue it, folded behind one more press; the fold asks
+    once more, and its second Remove posts drop_ticket for the ticket."""
+    html = later_client.get("/tickets/f1-99-later").text
+    raw = section_raw(html, "aside")
+    # Queue it is still there, and Remove beside it
+    assert re.search(r'<button[^>]*id="queue"[^>]*>Queue it</button>', raw, re.S)
+    # the fold: closed by default, its summary the first Remove
+    fold = re.search(r'<details[^>]*class="remove"[^>]*>', raw)
+    assert fold, "no Remove fold"
+    assert "open" not in fold.group(0)
+    assert re.search(r"<summary[^>]*>Remove</summary>", raw)
+    # the question, as the mock-up asks it
+    assert "Remove f1-99? It leaves the board and won't run." in raw
+    # the second Remove posts drop_ticket with the ticket's id as subject
+    btn = re.search(r'<button[^>]*id="remove-ticket"[^>]*>', raw)
+    assert btn, "no second Remove button"
+    assert _posted(btn.group(0)) == {
+        "kind": "drop_ticket",
+        "project": PROJECT,
+        "subject": "f1-99-later",
+    }
+
+
+def test_an_open_drop_ticket_shows_removing_on_its_way_and_no_buttons(db_path, later_client):
+    """With an open drop_ticket for the ticket, the page shows Removing · on its way and
+    neither button."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        metrics.add_request(
+            conn, project, "drop_ticket", "f1-99-later", "", _at(timedelta(minutes=5))
+        )
+    finally:
+        conn.close()
+
+    html = later_client.get("/tickets/f1-99-later").text
+    aside_match = re.search(r'<section[^>]*\bid="aside"[^>]*class="([^"]*)"', html, re.S)
+    assert aside_match, "no aside section"
+    assert "sent" in aside_match.group(1)
+    raw = section_raw(html, "aside")
+    # the plate says Removing, and neither button is there
+    assert "Removing · on its way · at the runner's next pick" in raw
+    assert re.search(r">Queue it</button>", raw) is None
+    assert re.search(r">Remove</button>", raw) is None
+    assert '<details class="remove"' not in raw
+
+
+def test_ready_blocked_done_ticket_pages_have_no_remove(db_path, serve):
+    """A ready, blocked or done ticket's page has no Remove: only a set-aside ticket's."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.upsert_project(conn, PROJECT)
+        f1 = metrics.upsert_milestone(conn, project, "f1")
+        metrics.upsert_ticket(conn, project, "f1-90-ready", milestone_id=f1, state="ready")
+        metrics.upsert_ticket(conn, project, "f1-91-blocked", milestone_id=f1, state="blocked")
+        metrics.upsert_ticket(conn, project, "f1-92-done", milestone_id=f1, state="done")
+    finally:
+        conn.close()
+
+    client = serve()
+    for ticket in ("f1-90-ready", "f1-91-blocked", "f1-92-done"):
+        html = client.get(f"/tickets/{ticket}").text
+        assert re.search(r'<details[^>]*class="remove"', html) is None, ticket
+        assert re.search(r">Remove</button>", html) is None, ticket
+
+
+def test_remove_fold_asks_once_then_shows_removing_at_once(page, later_client):
+    """F231 D3: the fold asks once more; the press turns the plate to Removing at once."""
+    from playwright.sync_api import expect
+
+    open_page(page, later_client, "/tickets/f1-99-later")
+    # the fold is closed: the question is not drawn
+    expect(page.locator("#aside .confirm")).to_be_hidden()
+    # the first press opens it
+    page.locator("#aside details.remove > summary").click()
+    expect(page.locator("#aside .confirm")).to_be_visible()
+    expect(page.locator("#aside .confirm span")).to_have_text(
+        "Remove f1-99? It leaves the board and won't run."
+    )
+    # the second press: the plate shows Removing at once, the buttons go
+    page.locator("#remove-ticket").click()
+    expect(page.locator("#aside .way")).to_have_text(
+        "Removing · on its way · at the runner's next pick"
+    )
+    expect(page.locator("#aside .buttons")).to_be_hidden()

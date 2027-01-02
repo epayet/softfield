@@ -62,18 +62,31 @@
 {% endif %}
 
 {% if is_later %}
-<section id="aside" class="panel aside{% if on_its_way %} sent{% endif %}">
+<section id="aside" class="panel aside{% if on_its_way or removing %} sent{% endif %}">
   <div class="plate"><b>Set aside</b><span>.softfield/tasks/later/</span></div>
-  <p class="say">This ticket won't run until you queue it.</p>
+  <p class="say">This ticket won't run until you queue it, or you remove it.</p>
   <p class="then">Queued, it goes to the end of the line; move it on the board once it is there.</p>
-  {% if not on_its_way %}
+  {% if not on_its_way and not removing %}
   {# pressed, the plate shows on its way at once; the runner's answer lands below it #}
-  <button type="button" class="go btn" id="queue" data-sending="Queuing…" hx-post="/requests" hx-swap="innerHTML"
-    hx-target="#ticket-aside-status"
-    hx-vals='{"kind": "queue", "project": {{ project | tojson }}, "subject": {{ ticket.ticket | tojson }}}'
-    hx-on::before-request="this.disabled = true; this.closest('.aside').classList.add('sent')">Queue it</button>
+  <div class="buttons">
+    <button type="button" class="go btn" id="queue" data-sending="Queuing…" hx-post="/requests" hx-swap="innerHTML"
+      hx-target="#ticket-aside-status"
+      hx-vals='{"kind": "queue", "project": {{ project | tojson }}, "subject": {{ ticket.ticket | tojson }}}'
+      hx-on::before-request="this.disabled = true; this.closest('.aside').classList.add('sent')">Queue it</button>
+    <details class="remove">
+      <summary class="btn plain">Remove</summary>
+      <div class="confirm">
+        <span>Remove {{ short_ticket }}? It leaves the board and won't run.</span>
+        <button type="button" class="btn go" id="remove-ticket" data-sending="Removing…" hx-post="/requests" hx-swap="innerHTML"
+          hx-target="#ticket-aside-status"
+          hx-vals='{"kind": "drop_ticket", "project": {{ project | tojson }}, "subject": {{ ticket.ticket | tojson }}}'
+          hx-on::before-request="this.disabled = true; var aside = this.closest('.aside'); aside.classList.add('sent'); aside.querySelector('.way').textContent = 'Removing · on its way · at the runner\'s next pick'">Remove</button>
+        <small>git keeps it, and its review still names the finding</small>
+      </div>
+    </details>
+  </div>
   {% endif %}
-  <div class="way">Queue it · on its way · at the runner's next pick</div>
+  <div class="way">{{ "Removing" if removing else "Queue it" }} · on its way · at the runner's next pick</div>
   <div id="ticket-aside-status"></div>
 </section>
 {% endif %}
