@@ -1,0 +1,14 @@
+{# The Sign off button, its "Signing off" shape and its status (F439 D1): one copy for the
+   card's planning thread and its milestone page, which each give the three classes in a
+   `with` block around the include: `button_class`, `shape_class`, `status_class`. It reads
+   `review` and `project` from the page; nothing is drawn on a card that isn't ripe. #}
+{% if review.signing_off %}
+<span class="{{ shape_class }}" id="signing-off">Signing off at the runner's next pick</span>
+{% elif review.ripe %}
+<button type="button" id="signoff-button" class="{{ button_class }}"
+  hx-post="/requests" hx-target="#signoff-status" hx-swap="innerHTML"
+  hx-vals='{"kind": "signoff", "project": {{ project | tojson }}, "subject": {{ review.key | tojson }}}'
+  hx-on::before-request="this.insertAdjacentHTML('beforebegin', document.getElementById('signing-off-shape').innerHTML); this.remove()">Sign off</button>
+<template id="signing-off-shape"><span class="{{ shape_class }}" id="signing-off">Signing off at the runner's next pick</span></template>
+<span id="signoff-status" class="{{ status_class }}">{% if review.refused %}The runner said: {{ review.refused }}{% else %}Marks it done and tags it, at the runner's next pick.{% endif %}</span>
+{% endif %}

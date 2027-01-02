@@ -301,16 +301,7 @@
 {# Sign off after what it signs off (D8) #}
 {% if review and (review.ripe or review.signing_off) %}
 <section id="review" class="signoff">
-  {% if review.signing_off %}
-  <span class="pill signing" id="signing-off">Signing off at the runner's next pick</span>
-  {% elif review.ripe %}
-  <button type="button" id="signoff-button" class="press"
-    hx-post="/requests" hx-target="#signoff-status" hx-swap="innerHTML"
-    hx-vals='{"kind": "signoff", "project": {{ project | tojson }}, "subject": {{ review.key | tojson }}}'
-    hx-on::before-request="this.insertAdjacentHTML('beforebegin', document.getElementById('signing-off-shape').innerHTML); this.remove()">Sign off</button>
-  <template id="signing-off-shape"><span class="pill signing" id="signing-off">Signing off at the runner's next pick</span></template>
-  <span id="signoff-status" class="say">{% if review.refused %}The runner said: {{ review.refused }}{% else %}Marks it done and tags it, at the runner's next pick.{% endif %}</span>
-  {% endif %}
+  {% with button_class = "press", shape_class = "pill signing", status_class = "say" %}{% include "_partials/sign_off.html" %}{% endwith %}
 </section>
 {% endif %}
 
