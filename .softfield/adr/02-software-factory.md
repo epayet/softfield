@@ -1688,6 +1688,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the README's text was drafted on 27 December and built on 2 January. ADR 70 and ADR 71 came between, so it still told a newcomer that OpenCode was theirs to get. As with F277, F299 and F301, nothing checks a waiting ticket against what changed.
 - **Decisions affected:** F424 D7: a picture that is a file of the project, named by its README, is drawn and no longer its words.
 
+### F462 (2027-01-02): "How it works" is a short, current overview ([review](../reviews/f462-bring-docs-how-it-works-md.md))
+
+- **Q1:** one developer ticket (difficulty 2, a refactor) by local Qwen at the first attempt (12 minutes). No checkpoint. Review round 1: no defect in the words; two nits, a missing final newline fixed by the review and an old command name in `docs/workflow.md` left as a suggestion. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** the plan held the page's whole text, approved by the owner, so the ticket was a copy. The draft waited six days, as F335's did, but this time nothing it says had changed.
+- **Decisions affected:** none.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
