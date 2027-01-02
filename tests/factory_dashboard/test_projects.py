@@ -1692,6 +1692,173 @@ def test_only_run_names_the_logs_box_to_open(projects_client, docker, app_repo):
     assert "data-opens-tail" not in row
 
 
+# --- F422: the app row keeps one height, its buttons their places, inside its plate ------------
+
+# The row's height, and each of its buttons' place and size inside it
+_ROW_SHAPE = """row => {
+    const at = row.getBoundingClientRect();
+    return {height: Math.round(at.height), keys: [...row.querySelectorAll(".btn")].map((button) => {
+        const box = button.getBoundingClientRect();
+        return [box.x - at.x, box.y - at.y, box.width, box.height].map(Math.round);
+    })};
+}"""
+
+LONG_BUILD = "#7 [web 4/5] RUN pip install --no-cache-dir -r requirements.txt --no-deps --quiet"
+
+
+def _app_row(page):
+    return page.locator(f'.proj[data-key="{APP}"] .app-row')
+
+
+def _coming_up() -> str:
+    """Its command over, its container up and not healthy yet."""
+    web = json.loads(_running())
+    web.update(Health="starting", Status="Up 3 seconds (health: starting)")
+    return json.dumps(web) + "\n"
+
+
+@pytest.mark.parametrize("size", [PHONE, DISPLAY], ids=["phone", "display"])
+def test_the_app_row_keeps_one_height_and_its_buttons_their_places_through_run_and_stop(
+    page, projects_client, docker, app_repo, size
+):
+    from playwright.sync_api import expect
+
+    stack = stacks.stack_for(app_repo)
+    assert stack is not None
+    held: list[object] = []  # Run's and Stop's answers, which never come
+    shapes: dict[str, dict[str, object]] = {}
+    page.set_viewport_size(size)
+    open_page(page, projects_client, "/projects")
+    page.route(f"{ORIGIN}/projects/{APP}/run", lambda route: held.append(route))
+    page.route(f"{ORIGIN}/projects/{APP}/stop", lambda route: held.append(route))
+    row = _app_row(page)
+
+    def measure(step: str, first: str, on: tuple[bool, bool], says: str) -> None:
+        """``on``: whether Run or Open, and Stop, can be pressed."""
+        page.evaluate("() => document.fonts.ready")
+        keys = row.locator(".btn")
+        expect(keys).to_have_count(3)
+        for n in range(3):
+            expect(keys.nth(n)).to_be_visible()
+        expect(keys.nth(0)).to_contain_text(re.compile(first, re.I))
+        expect(keys.nth(1)).to_have_text(re.compile("stop", re.I))
+        expect(keys.nth(2)).to_contain_text(re.compile("logs", re.I))
+        assert (keys.nth(0).is_enabled(), keys.nth(1).is_enabled()) == on, step
+        expect(keys.nth(2)).to_be_enabled()
+        status = row.locator(".app-status")
+        if says:  # what is drawn: a press's words are in the page, hidden, all along
+            expect(status).to_contain_text(says, use_inner_text=True)
+        else:
+            expect(status).to_have_text("", use_inner_text=True)
+        shapes[step] = row.evaluate(_ROW_SHAPE)
+
+    def reload() -> None:
+        page.reload()
+        expect(row).to_have_count(1)
+
+    docker.ps = ""
+    reload()
+    measure("stopped", "run", (True, False), "")
+    row.get_by_role("button", name="Run").click()
+    expect(row).to_have_class(re.compile(r"\bhtmx-request\b"))
+    measure("run pressed", "run", (False, False), "starting…")
+    _busy(app_repo)
+    reload()
+    measure("starting", "run", (False, False), "Building the image")
+    _busy(app_repo, build=LONG_BUILD + "\n")
+    reload()
+    measure("building", "run", (False, False), "RUN pip install")
+    stack.doing_file.unlink()
+    docker.ps = _coming_up()
+    reload()
+    measure("not healthy yet", "run", (False, True), "Up 3 seconds (health: starting)")
+    docker.ps = _running()
+    reload()
+    measure("running", "open ↗ :8123", (True, True), "")
+    row.get_by_role("button", name="Stop").click()
+    expect(row).to_have_class(re.compile(r"\bhtmx-request\b"))
+    measure("stop pressed", "open", (True, False), "stopping…")
+    _busy(app_repo, "stop")
+    reload()
+    measure("stopping", "run", (False, False), "Stopping")
+
+    assert len(held) == 2
+    for step, shape in shapes.items():
+        assert shape == shapes["stopped"], step
+
+
+def test_a_busy_rows_own_refresh_hides_no_button_and_changes_no_word(
+    page, projects_client, docker, app_repo
+):
+    from playwright.sync_api import expect
+
+    docker.ps = _running()
+    _busy(app_repo, build=LONG_BUILD + "\n")
+    held: list[object] = []
+    page.clock.install()
+    open_page(page, projects_client, "/projects")
+    page.route(f"{ORIGIN}/projects/{APP}/app", lambda route: held.append(route))
+    row = _app_row(page)
+    words_before = row.inner_text()
+    page.clock.run_for(5_001)
+    expect(row).to_have_class(re.compile(r"\bhtmx-request\b"))
+    assert row.inner_text() == words_before
+    for n in range(row.locator(".btn").count()):
+        expect(row.locator(".btn").nth(n)).to_be_visible()
+
+
+def _long_work_order(db_path) -> None:
+    """A fix already asked for the app, its card under a long title."""
+    conn = metrics.open_db(db_path)
+    try:
+        project = metrics.find_project(conn, APP)
+        assert project is not None
+        title = "Fix the crash that stops the app on every start " * 4
+        card = "m7-fix-the-crash"
+        metrics.upsert_milestone(conn, project, card, title=title, state="ready")
+        value = json.dumps({"text": f"{APP}'s app crashed: find out why", "ask": True})
+        request = metrics.add_request(conn, project, "plant", card, value, NOW.isoformat())
+        result = f"planted .softfield/cards/{card}.md"
+        assert metrics.finish_request(conn, request, NOW.isoformat(), result)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+@pytest.mark.parametrize("where", ["list", "archived"])
+@pytest.mark.parametrize("why", ["a long build line", "a long reason", "a long work order"])
+def test_the_app_row_stays_inside_its_plate_on_a_phone(
+    page, projects_client, docker, app_repo, db_path, where, why
+):
+    from playwright.sync_api import expect
+
+    docker.ps = _running()
+    if why == "a long build line":
+        _busy(app_repo, build=LONG_BUILD + "\n")
+    else:
+        web = json.loads(_crashed())
+        web.update(Status="Exited (1) " + "x" * 120)
+        docker.ps = json.dumps(web) + "\n"
+    if why == "a long work order":
+        _long_work_order(db_path)
+    if where == "archived":
+        _archive(db_path, APP)
+    page.set_viewport_size(PHONE)
+    open_page(page, projects_client, "/projects")
+    page.evaluate("() => document.fonts.ready")
+    if where == "archived":
+        page.locator("#projects-archived > summary").click()
+    plate_ = page.locator(f'.crate[data-key="{APP}"], .proj[data-key="{APP}"] .plate').first
+    row = plate_.locator(".app-row")
+    expect(row).to_be_visible()
+    right = plate_.bounding_box()["x"] + plate_.bounding_box()["width"]
+    for part in [row, *row.locator("> *").all()]:
+        box = part.bounding_box()
+        if box:
+            assert box["x"] + box["width"] <= right + 0.5, part.get_attribute("class")
+    assert page.evaluate("document.documentElement.scrollWidth") <= PHONE["width"]
+
+
 def test_a_plant_press_is_its_own_request_not_the_orders(page, projects_client, db_path, tmp_path):
     """The plate's buttons sit inside the ordered list: a plant sends a plant, says so, and moves
     nothing."""

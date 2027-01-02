@@ -556,7 +556,18 @@ def test_a_busy_row_says_what_it_is_doing_with_elapsed_and_no_run_stop(client, d
     )
     # the refresh takes only the row: the logs box under it stays as it is (D7)
     assert 'hx-select=".app-row"' in tag and 'hx-disinherit="*"' in tag
-    assert "hx-indicator" not in tag  # its own refresh hides no button
+    # with no hx-indicator htmx puts `htmx-request` on the row itself while it asks: the
+    # styles skip a `.busy` row, so its own refresh changes nothing on screen
+    assert "hx-indicator" not in tag
+    # one status line says it all, the build's last line in it (F422 D2)
+    status = re.search(
+        r'<span class="app-status">(.*?)</span>\s*<div class="app-keys">', html, re.S
+    )
+    assert status and "Building the image" in status[1] and "RUN pip install" in status[1]
+    assert 'class="doing"' not in html and "lastline" not in html
+    # Run and Stop keep their places, switched off (F422 D1)
+    assert '<button type="button" class="btn go" disabled>Run</button>' in html
+    assert '<button type="button" class="btn plain" disabled>Stop</button>' in html
     text = " ".join(re.sub(r"<[^>]+>", " ", html).split())
     assert "Starting" in text
     assert "Building the image · " in text and " min " in text

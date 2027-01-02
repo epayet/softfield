@@ -34,3 +34,10 @@ The picture to build is Proposed in `.softfield/cards/f422-mockup/app-row-steady
 - `.doing` and `.lastline` are gone from the row and from the styles
 - the listed `tests:` pass, and fail without the change
 - all gates pass (see `docs/workflow.md`)
+
+```yaml
+# --- runner ---
+result: done
+agent: lead
+attempts: 1
+```

@@ -13,31 +13,45 @@
   {% if row.busy %}hx-get="/projects/{{ row.name | urlencode }}/app" hx-trigger="every 5s [window.liveIdle()], live-resume[window.liveIdle()] from:document" {{ swap }} hx-disinherit="*"{% endif %}>
   <span class="app-tag">App</span>
   <span class="app-state" role="status"><span class="app-lamp" aria-hidden="true"></span>{{ row.word }}</span>
-  <div class="app-acts">
+  {# one line, always there: what the app is doing, or a press on its way (F422 D2) #}
+  {% set detail %}{{ row.summary }}{% if row.app.detail and row.commit %} · {% endif %}{% if row.commit %}main {{ row.commit[:7] }}{% endif %}{% endset %}
+  {% if docker %}
+  <span class="app-status">
+    {%- if row.busy -%}
+    {{ row.doing_text }} · <b>{{ row.elapsed }}</b>{% if row.app.word == "updating" %} · the old app still answers{% elif row.app.commit %} · main {{ row.app.commit[:7] }}{% endif %}{% if row.summary %} <span class="app-last">· {{ row.summary }}</span>{% endif %}
+    {%- else -%}
+    <span class="app-wait">{{ "stopping…" if row.up else "starting…" }}</span>
+    {%- if not broken %}<span class="app-now">{{ detail }}</span>{% endif -%}
+    {%- endif -%}
+  </span>
+  {# three places that never move: Open or Run, Stop, Logs; one that can't be pressed is
+     switched off and posts nothing (F422 D1). A press switches its own button off. #}
+  <div class="app-keys">
     {% if row.app.url_port and (row.running or row.app.word == "updating") %}
     <a class="btn go" href="http://{{ request.url.hostname }}:{{ row.app.url_port }}{{ row.path }}" target="_blank" rel="noopener">Open ↗ :{{ row.app.url_port }}</a>
+    {% elif row.busy or row.up %}
+    <button type="button" class="btn go" disabled>Run</button>
+    {% else %}
+    <button type="button" class="btn go" hx-post="/projects/{{ row.name | urlencode }}/run" {{ swap }} hx-indicator="closest .app-row" hx-disabled-elt="this" data-opens-tail="tail-{{ row.name | lower }}">Run</button>
     {% endif %}
-    {% if not row.busy %}
-    {% if row.up %}
-    <button type="button" class="btn plain" hx-post="/projects/{{ row.name | urlencode }}/stop" {{ swap }} hx-indicator="closest .app-row">Stop</button>
-    {% elif docker %}
-    <button type="button" class="btn go" hx-post="/projects/{{ row.name | urlencode }}/run" {{ swap }} hx-indicator="closest .app-row" data-opens-tail="tail-{{ row.name | lower }}">Run</button>
+    {% if row.up and not row.busy %}
+    <button type="button" class="btn plain" hx-post="/projects/{{ row.name | urlencode }}/stop" {{ swap }} hx-indicator="closest .app-row" hx-disabled-elt="this">Stop</button>
+    {% else %}
+    <button type="button" class="btn plain" disabled>Stop</button>
     {% endif %}
-    {% endif %}
-    {% if docker %}<button type="button" class="btn plain" data-tail aria-controls="tail-{{ row.name | lower }}" aria-expanded="false">Logs ▸</button>{% endif %}
+    <button type="button" class="btn plain" data-tail aria-controls="tail-{{ row.name | lower }}" aria-expanded="false">Logs ▸</button>
+  </div>
+  {% endif %}
+  {# what is new to read takes lines of its own under them (F422 D5) #}
+  {% if not row.busy and (broken or not docker) and (row.app.detail or row.commit) %}
+  <span class="app-detail">{{ detail }}</span>
+  {% endif %}
+  {% if row.asked or broken %}
+  <div class="app-acts">
     {% if row.asked %}{% with asked = row.asked %}{% include "_partials/asked_order.html" %}{% endwith %}
-    {% elif broken %}
-    {{ plant_ask(row.name, row.fix, "Plant and ask the lead to fix it") }}
+    {% else %}{{ plant_ask(row.name, row.fix, "Plant and ask the lead to fix it") }}
     {% endif %}
   </div>
-  {% if row.busy %}
-  <span class="doing">{{ row.doing_text }} · <b>{{ row.elapsed }}</b>{% if row.app.word == "updating" %} · the old app still answers{% elif row.app.commit %} · main {{ row.app.commit[:7] }}{% endif %}</span>
-  {% if row.summary %}<span class="lastline">{{ row.summary }}</span>{% endif %}
-  {% else %}
-  {% if docker %}<span class="app-wait way">{{ "stopping…" if row.up else "starting…" }}</span>{% endif %}
-  {% if row.app.detail or row.commit %}
-  <span class="app-detail">{{ row.summary }}{% if row.app.detail and row.commit %} · {% endif %}{% if row.commit %}main {{ row.commit[:7] }}{% endif %}</span>
-  {% endif %}
   {% endif %}
   {% if row.error %}<span class="app-error" role="alert">{{ row.error }}</span>{% endif %}
 </div>
