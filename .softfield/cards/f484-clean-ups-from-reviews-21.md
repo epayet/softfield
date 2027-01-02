@@ -1,4 +1,4 @@
-# Milestone F484: Clean-ups from reviews
+# Milestone F484: Clean-ups from reviews: text escaping, the ticket guide, runner-listed proposals
 
 > **State:** idea · **Origin:** review · **From:** F37 · **Edited:** no
 > Planted by the owner on 2027-01-02.
