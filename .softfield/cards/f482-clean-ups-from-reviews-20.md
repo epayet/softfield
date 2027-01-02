@@ -1,4 +1,4 @@
-# Milestone F482: Clean-ups from reviews
+# Milestone F482: Clean-ups from reviews: blocked ticket tests, planner prompt tests
 
 > **State:** idea · **Origin:** review · **From:** F457 · **Edited:** no
 > Planted by the owner on 2026-12-29.
