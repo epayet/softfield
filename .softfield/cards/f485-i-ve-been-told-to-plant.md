@@ -1,4 +1,4 @@
-# Milestone F485: I've been told to plant this, find more context: Give…
+# Milestone F485: A browser test for Travel companion's htmx parts: belongs on its own board
 
 > **State:** idea · **Origin:** owner
 > Planted by the owner on 2027-01-02.
