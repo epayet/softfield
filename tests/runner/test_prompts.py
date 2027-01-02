@@ -1671,3 +1671,19 @@ def test_a_terminal_lead_session_holds_everything_a_lead_needs(tmp_path: Path):
         "# This project",
     ):
         assert said in text
+
+
+def test_a_checkpoint_goes_through_each_line_of_done_when_whoever_does_it():
+    """A green gate can hide a part that was never built; the lead's and the stand-in's say so."""
+    for brief in (prompts.CHECKPOINT, prompts.CHECKPOINT_STAND_IN):
+        assert brief.count(prompts.EACH_LINE) == 1
+        assert "{merges}" in brief.split(prompts.EACH_LINE)[0]
+        assert '"findings"' in brief.split(prompts.EACH_LINE)[1]
+
+
+def test_the_planner_is_told_a_ticket_asks_for_at_most_four_things():
+    """ADR 73: in its brief and in the ticket craft, for the lead's tickets too."""
+    lead = prompts.sections((ROOT / prompts.LEAD_DOC).read_text(encoding="utf-8"))
+    tickets = lead["Tickets"]
+    assert "A ticket asks for at most four things" in tickets
+    assert tickets in prompts.brief(ROOT, "planner")[0]

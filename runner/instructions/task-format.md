@@ -81,7 +81,7 @@ The files to read, as full repo paths in backticks, and only the facts no file h
 The runner's pre-flight checks that every backticked path exists (or is listed in `files:`; paths under `.softfield/var/` aren't checked), and that every `def`/`class` named in Context is found.
 
 ### Done when (required)
-Acceptance criteria as bullets: what a user or a caller sees, including the edges. The developer turns each into a test. Then the standing ones:
+Acceptance criteria as bullets, at most four of the ticket's own (ADR 73): what a user or a caller sees, including the edges. The developer turns each into a test. Then the standing ones:
 - the listed `tests:` pass, and fail without the change (on a `refactor: true` ticket: pass, before and after the change)
 - all gates pass (see `docs/workflow.md`)
 

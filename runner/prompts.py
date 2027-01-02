@@ -319,7 +319,17 @@ your final message, never guess it. When you change nothing, open your final mes
 reason, in two or three plain sentences the owner will read.
 """
 
-CHECKPOINT = """\
+# A green gate hid a part that was never built (2027-01-01): a developer wrote a test that reloaded
+# the page where the ticket asked for a live update, and said it was done.
+EACH_LINE = """\
+Go through each ticket's "Done when" one line at a time: find the code that does it, and the
+test that would fail without it. A line that isn't built, or whose test checks something
+easier, is a finding that quotes the line, even when every check passed and the developer said
+it was done.
+"""
+
+CHECKPOINT = (
+    """\
 You are the lead, doing a checkpoint in the middle of a milestone (ADR 12 item 8).
 Developers (a local model) just merged these tickets:
 {merges}
@@ -327,7 +337,10 @@ Developers (a local model) just merged these tickets:
 Read those diffs, code and tests, as "Review" above says: does the screen show
 what the ticket asks, do the tests act as a person would and check content, not presence,
 is anything masked instead of fixed? Don't read the developer's thinking unless a finding needs
-explaining. Then do what helps the next tickets most, any of:
+explaining.
+"""
+    + EACH_LINE
+    + """Then do what helps the next tickets most, any of:
 - nothing, if it's sound
 - a fix ticket in .softfield/tasks/ready/ (runner/instructions/task-format.md, `finding:` in the
   frontmatter), and add its id to `depends_on` of the ready tickets that build on the problem
@@ -346,6 +359,7 @@ problem you found (an empty list if none; the final review judges them):
 route: "local" if you wrote a fix ticket for it, "report" otherwise.
 Change nothing else; don't run git beyond diff, log and show.
 """
+)
 
 # ADR 14 item 12: beside the checkpoint, read-only; what it finds is recorded, never acted on.
 CHECKPOINT_SHADOW = """\
@@ -363,12 +377,15 @@ none):
 
 # ADR 16 item 9: when Claude can't, a read-only agent does the checkpoint; the runner turns
 # each finding that isn't a nit into a fix ticket for a developer.
-CHECKPOINT_STAND_IN = """\
+CHECKPOINT_STAND_IN = (
+    """\
 You are doing a checkpoint for this repo's lead, read-only: developers just merged these
 tickets. Read each ticket's file, then the files it changed and their tests.
 {merges}
 
-Look for bugs, tests that check presence instead of content, and anything masked instead of
+"""
+    + EACH_LINE
+    + """Look for bugs, tests that check presence instead of content, and anything masked instead of
 fixed. Change nothing. Skip nits: a local developer fixes each finding, from what you write.
 Give each its kind of fix:
 - "code": the code is wrong. Name the code file at fault, and quote in "detail" the line
@@ -383,6 +400,7 @@ empty list if none):
   "detail": "what is wrong and why", "route": "report",
   "ticket": "<the merged ticket at fault>"}}]}}
 """
+)
 
 # ADR 51: while Claude is out, a read-only agent reads a finished milestone against its card; the
 # runner turns each finding that isn't a nit into a fix ticket for a developer.
