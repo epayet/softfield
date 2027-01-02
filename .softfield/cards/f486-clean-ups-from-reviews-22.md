@@ -1,4 +1,4 @@
-# Milestone F486: Clean-ups from reviews
+# Milestone F486: Clean-ups from reviews: mock-up path helpers, the disk tests' made-up folders
 
 > **State:** idea · **Origin:** review · **From:** F165 · **Edited:** no
 > Planted by the owner on 2027-01-02.
