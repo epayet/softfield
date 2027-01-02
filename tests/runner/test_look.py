@@ -1191,6 +1191,7 @@ _WORDS = "SELECT words FROM asks"
     ],
 )
 def test_app_takes_a_projects_name(two_projects, capsys, argv, word):
+    """F348 D1: `--app` takes an optional name; with no query, its word is the query."""
     before = two_projects.read_bytes()
     assert cli.main(["look", "sql", *argv]) == 0
     assert capsys.readouterr().out == f"words\n{word}\n"

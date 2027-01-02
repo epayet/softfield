@@ -12,19 +12,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from runner import (
-    cli,
-    look,
-    loop,
-    metrics,
-    owner,
-    procs,
-    rating_store,
-    runs,
-    session,
-    setup,
-    waits,
-)
+from runner import cli, loop, metrics, owner, procs, rating_store, runs, session, setup, waits
 from runner.config import load_config
 from runner.due_reviews import RESTART
 from runner.milestone import PARKED
@@ -71,29 +59,6 @@ def test_softfield_lead_starts_claude_and_passes_its_arguments_on(in_repo, monke
         cli.main(["lead", "--", "--model", "opus"])
     assert seen[0][0] == "claude" and seen[0][-2:] == ["--model", "opus"]
     assert "--append-system-prompt" in seen[0]
-
-
-@pytest.mark.parametrize(
-    ("argv", "read"),
-    [
-        (["--app", "other", "SELECT 1"], ("other", "SELECT 1")),
-        (["SELECT 1", "--app", "other"], ("other", "SELECT 1")),
-        (["--app", "SELECT 1"], (None, "SELECT 1")),
-        (["SELECT 1", "--app"], (None, "SELECT 1")),
-    ],
-)
-def test_look_sql_reads_which_app_and_which_query(in_repo, monkeypatch, capsys, argv, read):
-    """F348 D1: `--app` takes an optional name; with no query, its word is the query."""
-    seen: list[tuple[str | None, str]] = []
-
-    def reads(name: str | None, query: str) -> str:
-        seen.append((name, query))
-        return ""
-
-    monkeypatch.setattr(look, "app_sql_named", lambda db, name, query: reads(name, query))
-    monkeypatch.setattr(look, "app_sql", lambda repo, query: reads(None, query))
-    assert cli.main(["look", "sql", *argv]) == 0
-    assert seen == [read]
 
 
 @pytest.mark.parametrize("argv", [[], ["--app"]])

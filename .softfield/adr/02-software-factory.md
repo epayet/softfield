@@ -1751,6 +1751,13 @@ _(to fill in at the M3 review)_
 - **Anything else:** the ticket updated `docs/workflow.md` but not the guide the lead follows to write `[run]`. A relaxed rule is looked for in `runner/instructions/` too.
 - **Decisions affected:** ADR 56 item 2: of several databases, the only one the code on main names is read; `[run] db` stays as the override.
 
+### F348 (2027-01-02): look sql --app reads another project's app by its name ([review](../reviews/f348-from-a-softfield-session-i-want.md))
+
+- **Q1:** one lead ticket (difficulty 2) by Sonnet at the first attempt (under 7 minutes). No checkpoint. Review round 1: one should-fix point, `docs/workflow.md` without the new form, and one nit, a test that repeated another; both fixed by the review. The code was right on the live databases. Score 9.
+- **Q5:** see the review's numbers.
+- **Anything else:** the lead saw that `docs/workflow.md` was out of date and left it, because the ticket's `files:` didn't list it. A ticket that changes a command lists the doc that describes it.
+- **Decisions affected:** ADR 56 item 1, as ADR 60 amends it: `--app <project>` names another project's app.
+
 ## 10. For the owner to decide at review time (each item can be accepted on its own)
 
 1. 4.1: queue mode by default, and park the automated review loop.
